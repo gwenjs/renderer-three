@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import { GwenContextError } from "@gwenjs/kit";
 import { afterEach, describe, expect, it } from "vitest";
-import { GwenRendererThreeError } from "../src/errors.js";
+import { GwenRendererThreeError, RendererThreeErrorCodes } from "../src/errors.js";
+import type { RendererThreeErrorCode } from "../src/errors.js";
 import { ThreeRendererPlugin } from "../src/plugin.js";
 import { useThree } from "../src/use-three.js";
 import { installMover, spawnMover } from "./support/actors.js";
 import { closeSessions, openSession } from "./support/host.js";
+import { readText } from "./support/repo.js";
 
 afterEach(closeSessions);
 
@@ -113,5 +115,23 @@ describe("errors", () => {
     expect(caught instanceof Error ? caught.message : "").toContain(
       'No plugin provides service "renderer:three".',
     );
+  });
+
+  it("every RendererThreeErrorCodes value has an anchor in docs/api/errors.md and docsUrl points at it", () => {
+    const text = readText("docs/api/errors.md");
+    const anchors: Record<RendererThreeErrorCode, string> = {
+      "RENDERER_THREE:WEBGL_UNAVAILABLE": "renderer-three-webgl-unavailable",
+      "RENDERER_THREE:NOT_MOUNTED": "renderer-three-not-mounted",
+      "RENDERER_THREE:OBJECT_ALREADY_ATTACHED": "renderer-three-object-already-attached",
+    };
+    const codes = Object.values(RendererThreeErrorCodes);
+    expect(codes).toHaveLength(3);
+    for (const code of codes) {
+      const fragment = anchors[code];
+      expect(new GwenRendererThreeError(code, "probe").docsUrl, code).toBe(
+        `https://gwenjs.github.io/renderer-three/api/errors#${fragment}`,
+      );
+      expect(text, code).toContain(`### ${code} {#${fragment}}`);
+    }
   });
 });
