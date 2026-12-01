@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { BoxGeometry, DataTexture, Mesh, MeshBasicMaterial, Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
+import { installMover, spawnMover } from "./support/actors.js";
 import { closeSessions, MAIN_CAMERA, openSession } from "./support/host.js";
 
 afterEach(closeSessions);
@@ -80,5 +81,52 @@ describe("teardown", () => {
       expect(session.warnings, `after mount ${mount}`).toHaveLength(mount);
       service.unmount();
     }
+  });
+
+  it("stop disposes the resources of an attached object and detaches the handle", async () => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    await installMover(session);
+    const texture = new DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
+    const geometry = new BoxGeometry();
+    const material = new MeshBasicMaterial({ map: texture });
+    const disposed = { geometry: 0, material: 0, texture: 0 };
+    geometry.addEventListener("dispose", () => (disposed.geometry += 1));
+    material.addEventListener("dispose", () => (disposed.material += 1));
+    texture.addEventListener("dispose", () => (disposed.texture += 1));
+    const { mover } = spawnMover(session, {
+      options: { pose: "transform2d" },
+      object: new Mesh(geometry, material),
+    });
+    await session.handle.advance(1, FRAME);
+    await session.handle.dispose();
+    expect(disposed).toEqual({ geometry: 1, material: 1, texture: 1 });
+    expect(mover.three.object).toBeNull();
+  });
+
+  it("unmount detaches every attached object and a later mount does not write their poses", async () => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    await installMover(session);
+    const object = new Object3D();
+    const calls: Object3D[] = [];
+    const { mover } = spawnMover(session, {
+      options: { pose: (target) => calls.push(target) },
+      object,
+    });
+    const service = engine.inject("renderer:three");
+    engine.inject("cameraManager").set("main", MAIN_CAMERA);
+    await session.handle.advance(1, FRAME);
+    expect(mover.three.object).toBe(object);
+    expect(calls).toEqual([object]);
+    service.unmount();
+    expect(mover.three.object).toBeNull();
+    expect(service.scene.children).not.toContain(object);
+    service.mount(session.container);
+    calls.length = 0;
+    await session.handle.advance(2, FRAME);
+    expect(calls).toEqual([]);
   });
 });

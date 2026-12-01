@@ -80,6 +80,15 @@ describe("repository shape", () => {
     expect(isRecord(gwen) ? gwen.provides : undefined).toEqual(["renderer:three"]);
   });
 
+  it("gwen manifest requires the services the plugin reads", () => {
+    const gwen = readJson("package.json").gwen;
+    const requires = isRecord(gwen) ? gwen.requires : undefined;
+    expect(isRecord(requires) ? requires.services : undefined).toEqual([
+      "layerManager",
+      "transform:2d",
+    ]);
+  });
+
   it("LICENSE, README.md and oxlint.json exist", () => {
     for (const file of ["LICENSE", "README.md", "oxlint.json"]) {
       expect(existsSync(path.join(root, file)), file).toBe(true);
