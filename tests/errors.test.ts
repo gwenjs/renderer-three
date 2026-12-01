@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
+import { GwenContextError } from "@gwenjs/kit";
 import { afterEach, describe, expect, it } from "vitest";
 import { GwenRendererThreeError } from "../src/errors.js";
 import { ThreeRendererPlugin } from "../src/plugin.js";
+import { useThree } from "../src/use-three.js";
+import { installMover, spawnMover } from "./support/actors.js";
 import { closeSessions, openSession } from "./support/host.js";
 
 afterEach(closeSessions);
@@ -66,6 +69,49 @@ describe("errors", () => {
     );
     expect(() => service.getLayerElement("toString")).toThrowError(
       expect.objectContaining({ code: "RENDERER:UNKNOWN_LAYER" }),
+    );
+  });
+
+  it("useThree outside an actor throws CORE:OUTSIDE_ACTOR_CONTEXT naming useThree", async () => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    let caught: unknown;
+    try {
+      engine.run(() => useThree());
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(GwenContextError);
+    expect(caught).toMatchObject({ code: "CORE:OUTSIDE_ACTOR_CONTEXT", composable: "useThree" });
+    expect(caught instanceof GwenContextError ? caught.hint : "not a context error").toBe(
+      __GWEN_DEV__
+        ? "Call useThree() synchronously inside defineActor(…, () => { … })."
+        : undefined,
+    );
+    expect(caught instanceof Error ? caught.cause : undefined).toMatchObject({
+      code: "CORE:OUTSIDE_ACTOR_CONTEXT",
+    });
+  });
+
+  it("useThree outside any engine throws CORE:OUTSIDE_ACTOR_CONTEXT naming useThree", () => {
+    expect(() => useThree()).toThrowError(
+      expect.objectContaining({ code: "CORE:OUTSIDE_ACTOR_CONTEXT", composable: "useThree" }),
+    );
+  });
+
+  it("useThree without the renderer installed throws CORE:PLUGIN_NOT_FOUND naming renderer:three", async () => {
+    const session = await openSession();
+    await installMover(session);
+    let caught: unknown;
+    try {
+      spawnMover(session);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toMatchObject({ code: "CORE:PLUGIN_NOT_FOUND" });
+    expect(caught instanceof Error ? caught.message : "").toContain(
+      'No plugin provides service "renderer:three".',
     );
   });
 });
