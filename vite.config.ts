@@ -10,6 +10,7 @@ export default defineConfig({
       rollupTypes: false,
       entryRoot: "src",
       pathsToAliases: false,
+      clearPureImport: false,
     }),
   ],
   build: {
