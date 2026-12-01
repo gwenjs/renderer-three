@@ -86,6 +86,7 @@ describe("repository shape", () => {
     expect(isRecord(requires) ? requires.services : undefined).toEqual([
       "layerManager",
       "transform:2d",
+      "transform:3d",
     ]);
   });
 
