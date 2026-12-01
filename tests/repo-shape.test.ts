@@ -57,7 +57,14 @@ describe("repository shape", () => {
 
   it("devDependencies pin the stack packages to one exact version", () => {
     const dev = section(readJson("package.json"), "devDependencies");
-    const stack = ["@gwenjs/core", "@gwenjs/kit", "@gwenjs/schema", "@gwenjs/plugin-conformance"];
+    const stack = [
+      "@gwenjs/app",
+      "@gwenjs/core",
+      "@gwenjs/kit",
+      "@gwenjs/plugin-conformance",
+      "@gwenjs/schema",
+      "@gwenjs/vite",
+    ];
     // Vitest 4 throws TypeError if toMatch receives undefined. A missing pin becomes the word, which fails the match.
     for (const name of stack) {
       const spec = dev[name] === undefined ? "undefined" : dev[name];
@@ -89,6 +96,14 @@ describe("repository shape", () => {
     const config = readText("vitest.config.ts");
     expect(config).toContain("__GWEN_DEV__");
     expect(config).not.toMatch(/alias/);
+  });
+
+  it("test:bundle runs the bundle project, which dev and prod leave out", () => {
+    const scripts = section(readJson("package.json"), "scripts");
+    expect(scripts["test:bundle"]).toBe("vitest run --project bundle");
+    const config = readText("vitest.config.ts");
+    expect(config).toContain('name: "bundle"');
+    expect(config).toMatch(/exclude:\s*\[[^\]]*tests\/bundle-size\.test\.ts/);
   });
 
   it("release-please manages the root package", () => {
