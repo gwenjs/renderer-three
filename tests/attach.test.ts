@@ -2,7 +2,13 @@
 import { BoxGeometry, DataTexture, Mesh, MeshBasicMaterial, Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { GwenRendererThreeError } from "../src/errors.js";
-import { installMover, probeRenders, spawnBare, spawnMover } from "./support/actors.js";
+import {
+  installMover,
+  probeRenders,
+  spawnBare,
+  spawnMover,
+  spawnMover3D,
+} from "./support/actors.js";
 import { closeSessions, MAIN_CAMERA, openSession } from "./support/host.js";
 
 afterEach(closeSessions);
@@ -128,6 +134,140 @@ describe("useThree poses", () => {
     await b.handle.advance(1, FRAME);
     expect(first.position.toArray()).toEqual([1, 1, 0]);
     expect(second.position.toArray()).toEqual([2, 2, 0]);
+  });
+});
+
+describe("useThree transform3d poses", () => {
+  it("transform3d is the default pose and follows the transform:3d read after advance", async () => {
+    const object = new Object3D();
+    const seen: number[][] = [];
+    const session = await openScene(() => seen.push(object.position.toArray()));
+    const { mover } = spawnMover3D(session, { object });
+    mover.transform.setPosition(1, 2, 3);
+    await session.handle.advance(1, FRAME);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toEqual([1, 2, 3]);
+  });
+
+  it("transform3d pose writes the quaternion and the three scale axes", async () => {
+    const object = new Object3D();
+    const session = await openScene();
+    const { mover } = spawnMover3D(session, { object, options: { pose: "transform3d" } });
+    const half = Math.PI / 6;
+    const [qx, qy, qz, qw] = [
+      (2 / 7) * Math.sin(half),
+      (3 / 7) * Math.sin(half),
+      (6 / 7) * Math.sin(half),
+      Math.cos(half),
+    ];
+    mover.transform.setRotation(qx, qy, qz, qw);
+    mover.transform.setScale(2, 3, 4);
+    await session.handle.advance(1, FRAME);
+    const [x, y, z, w] = object.quaternion.toArray();
+    expect(x).toBeCloseTo(qx, 5);
+    expect(y).toBeCloseTo(qy, 5);
+    expect(z).toBeCloseTo(qz, 5);
+    expect(w).toBeCloseTo(qw, 5);
+    expect(object.scale.toArray()).toEqual([2, 3, 4]);
+  });
+
+  it("transform3d pose equals the interpolated transform:3d read in the same render", async () => {
+    const object = new Object3D();
+    const xs: number[] = [];
+    const session = await openScene(() => xs.push(object.position.x));
+    spawnMover3D(session, { object, drift: true });
+    await session.handle.advance(10, FRAME / 2);
+    const expected = [0, 0, 0, 0, 0.5, 1, 1.5, 2, 2.5, 3];
+    expect(xs).toHaveLength(expected.length);
+    expected.forEach((value, index) => expect(xs[index]).toBeCloseTo(value, 5));
+  });
+
+  it("transform3d pose interpolates the rotation with a normalised lerp on the shorter arc", async () => {
+    const object = new Object3D();
+    const zs: number[] = [];
+    const ws: number[] = [];
+    const session = await openScene(() => {
+      zs.push(object.quaternion.z);
+      ws.push(object.quaternion.w);
+    });
+    spawnMover3D(session, { object, quarterTurn: true });
+    await session.handle.advance(6, FRAME / 2);
+    const eighth = Math.PI / 8;
+    expect(zs).toHaveLength(6);
+    expect(zs[4]).toBeCloseTo(Math.sin(eighth), 4);
+    expect(ws[4]).toBeCloseTo(Math.cos(eighth), 4);
+    expect(zs[5]).toBeCloseTo(Math.SQRT1_2, 4);
+    expect(ws[5]).toBeCloseTo(Math.SQRT1_2, 4);
+  });
+
+  it("an object whose entity has no 3D node is left where it is", async () => {
+    const moved = new Object3D();
+    const withTransform2d = new Object3D();
+    const bare = new Object3D();
+    withTransform2d.position.set(9, 9, 9);
+    bare.position.set(8, 8, 8);
+    const session = await openScene();
+    spawnMover3D(session, { object: moved }).mover.transform.setPosition(1, 2, 3);
+    spawnMover(session, { object: withTransform2d }).mover.transform.setPosition(5, 6);
+    spawnBare(session, { object: bare });
+    await session.handle.advance(2, FRAME);
+    expect(moved.position.toArray()).toEqual([1, 2, 3]);
+    expect(withTransform2d.position.toArray()).toEqual([9, 9, 9]);
+    expect(bare.position.toArray()).toEqual([8, 8, 8]);
+  });
+
+  it("a transform3d object attached after the first frame is posed on its next render at physicsHz 0", async () => {
+    const object = new Object3D();
+    const xs: number[] = [];
+    const session = await openScene(() => xs.push(object.position.x), 0);
+    const { mover } = spawnMover3D(session);
+    mover.transform.setPosition(3, 4, 5);
+    await session.handle.advance(1, FRAME);
+    mover.three.attach(object);
+    expect(mover.three.object).toBe(object);
+    await session.handle.advance(1, FRAME);
+    expect(xs).toEqual([0, 3]);
+  });
+
+  it("a transform3d object attached again after detach follows the pose again", async () => {
+    const object = new Object3D();
+    const session = await openScene();
+    const { mover } = spawnMover3D(session, { object });
+    mover.transform.setPosition(1, 2, 3);
+    await session.handle.advance(1, FRAME);
+    expect(object.position.toArray()).toEqual([1, 2, 3]);
+    mover.three.detach();
+    mover.transform.setPosition(4, 5, 6);
+    mover.three.attach(object);
+    await session.handle.advance(2, FRAME);
+    expect(object.position.toArray()).toEqual([4, 5, 6]);
+  });
+
+  it("a transform2d actor and a transform3d actor are posed in the same render", async () => {
+    const flat = new Object3D();
+    const solid = new Object3D();
+    const session = await openScene();
+    spawnMover(session, {
+      options: { pose: "transform2d" },
+      object: flat,
+    }).mover.transform.setPosition(5, 6);
+    spawnMover3D(session, { object: solid }).mover.transform.setPosition(1, 2, 3);
+    await session.handle.advance(1, FRAME);
+    expect(flat.position.toArray()).toEqual([5, 6, 0]);
+    expect(solid.position.toArray()).toEqual([1, 2, 3]);
+  });
+
+  it("two engines drive their own transform3d objects from their own poses", async () => {
+    const a = await openScene();
+    const b = await openScene();
+    const first = new Object3D();
+    const second = new Object3D();
+    spawnMover3D(a, { object: first }).mover.transform.setPosition(1, 1, 1);
+    spawnMover3D(b, { object: second }).mover.transform.setPosition(2, 2, 2);
+    await a.handle.advance(1, FRAME);
+    await b.handle.advance(1, FRAME);
+    expect(first.position.toArray()).toEqual([1, 1, 1]);
+    expect(second.position.toArray()).toEqual([2, 2, 2]);
   });
 });
 
