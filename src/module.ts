@@ -11,5 +11,6 @@ export default defineGwenModule<ThreeRendererModuleOptions>({
       provides: ["renderer:three"],
       options,
     });
+    kit.addAutoImports([{ name: "useThree", from: "@gwenjs/renderer-three" }]);
   },
 });
