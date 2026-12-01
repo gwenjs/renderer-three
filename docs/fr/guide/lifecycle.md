@@ -1,0 +1,41 @@
+# Canvas et cycle de vie
+
+## Le canvas
+
+Le plugin crée son propre canvas et le retire. Au démarrage du moteur, l'hôte de rendu monte le renderer et la racine de l'hôte contient exactement un `<canvas data-gwen-layer="renderer:three:world">` (le nom de la couche est l'option `layer`). Le canvas fait `100%` de large et de haut ; l'hôte l'ordonne parmi les autres renderers avec l'option `order`. Un plugin installé après le démarrage est monté tout de suite.
+
+Le renderer vit dans le plugin d'un seul moteur : deux moteurs dans une page ont deux canvas, et arrêter l'un laisse l'autre dessiner.
+
+## Vues
+
+À chaque `engine:render`, le renderer dessine une fois par vue de caméra active. Chaque vue a son propre viewport et son propre scissor. Le tampon du canvas fait la taille CSS multipliée par le ratio de pixels de l'appareil ; le ratio de pixels du renderer reste à 1.
+
+Sans caméra active, le canvas est effacé et rien n'est dessiné. Dans un build de développement, si la scène contient quelque chose à dessiner, un avertissement est journalisé par montage : `The three.js renderer has objects to draw but no active camera view.` Un build de production ne journalise rien.
+
+## Pas de WebGL2
+
+Si le navigateur ne peut pas créer de contexte WebGL2, l'hôte désenregistre le renderer et signale [`RENDERER_THREE:WEBGL_UNAVAILABLE`](./../api/errors.md#renderer-three-webgl-unavailable) sur `engine.errors`, avec l'erreur three.js en `cause`. Aucun canvas ne reste. Le moteur et les autres renderers continuent, et le démarrage n'échoue pas.
+
+```ts
+import type { GwenEngine } from "@gwenjs/core";
+
+export function watchWebgl(engine: GwenEngine, showFallback: () => void): void {
+  engine.errors.on((event) => {
+    if (event.code === "RENDERER_THREE:WEBGL_UNAVAILABLE") showFallback();
+  });
+}
+```
+
+Pour un test sans interface, passez `createRenderer` dans les options du plugin. Elle renvoie un objet qui porte les méthodes de `RendererLike` : un test n'a donc pas besoin de GPU. Une fonction ne peut pas venir de `gwen.config.ts` : installez vous-même `ThreeRendererPlugin({ createRenderer })`.
+
+## Arrêt et rechargement à chaud
+
+`engine.stop()` retire le canvas et appelle `dispose` et `forceContextLoss` sur le renderer. Il libère aussi chaque géométrie, matériau et texture sous la scène, une seule fois chacun. Une texture est libérée quand elle est posée sur une propriété de matériau comme `map` ; une texture utilisée comme `scene.background`, comme `scene.environment` ou comme uniform ne l'est pas. Détachez d'abord un objet que vous voulez garder : `detach()` le retire de la scène avant l'arrêt.
+
+Retirer le plugin (`unuse`) démonte les mêmes éléments, et le réinstaller monte un nouveau canvas.
+
+## L'entrée three
+
+`@gwenjs/renderer-three/three` est `export * from "three"` à la version épinglée du plugin. Importez three.js depuis là, pour que le jeu et le plugin utilisent une seule copie. Les addons (`three/addons/...`) ne sont pas réexportés.
+
+three.js est volumineux. La taille du bundle du plugin est mesurée avec `node scripts/measure-bundle.mjs` et consignée dans `bundle-budget.json` ; le test `pnpm test:bundle` échoue quand le bundle dépasse le budget enregistré.
