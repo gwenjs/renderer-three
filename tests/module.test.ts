@@ -1,14 +1,16 @@
-import type { GwenKit, PluginDeclaration } from "@gwenjs/schema";
+import type { AutoImport, GwenKit, PluginDeclaration } from "@gwenjs/schema";
 import { describe, expect, it } from "vitest";
 import rendererThreeModule from "../src/module.js";
 
-/** A kit that records the plugin declarations and ignores every other call. */
-function recordingKit(added: PluginDeclaration[]): GwenKit {
+/** A kit that records the plugin declarations and the auto-imports and ignores every other call. */
+function recordingKit(added: PluginDeclaration[], imports: AutoImport[] = []): GwenKit {
   return {
     addPlugin: (declaration) => {
       added.push(declaration);
     },
-    addAutoImports() {},
+    addAutoImports: (entries) => {
+      imports.push(...entries);
+    },
     addVitePlugin() {},
     addSourceTransform() {},
     extendViteConfig() {},
@@ -28,5 +30,11 @@ describe("module", () => {
       export: "ThreeRendererPlugin",
     });
     expect(added[0]).not.toHaveProperty("setup");
+  });
+
+  it("the module auto-imports useThree from @gwenjs/renderer-three", async () => {
+    const imports: AutoImport[] = [];
+    await rendererThreeModule.setup({}, recordingKit([], imports));
+    expect(imports).toEqual([{ name: "useThree", from: "@gwenjs/renderer-three" }]);
   });
 });
