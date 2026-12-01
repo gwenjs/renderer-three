@@ -17,8 +17,8 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "22"
-      - run: npx --yes oxlint@1.96.0 --config oxlint.json src tests
-      - run: npx --yes oxfmt@0.36.0 --check src tests
+      - run: npx --yes oxlint@1.96.0 --config oxlint.json src tests fixtures scripts
+      - run: npx --yes oxfmt@0.36.0 --check src tests fixtures scripts
 
   conformance:
     name: conformance

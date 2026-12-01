@@ -4,7 +4,7 @@ const shared = {
   environment: "node" as const,
   globals: false,
   include: ["tests/**/*.test.ts"],
-  exclude: ["tests/**/*.wasm.test.ts"],
+  exclude: ["tests/**/*.wasm.test.ts", "tests/bundle-size.test.ts"],
 };
 
 export default defineConfig({
@@ -19,6 +19,15 @@ export default defineConfig({
         },
       },
       { define: { __GWEN_DEV__: "false" }, test: { name: "prod", ...shared } },
+      {
+        test: {
+          name: "bundle",
+          environment: "node" as const,
+          globals: false,
+          include: ["tests/bundle-size.test.ts"],
+          testTimeout: 60_000,
+        },
+      },
     ],
   },
 });
