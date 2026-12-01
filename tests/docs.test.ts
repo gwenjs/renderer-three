@@ -2,12 +2,14 @@ import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
+import { GwenRendererThreeError, RendererThreeErrorCodes } from "../src/errors.js";
 import { isRecord, readJson, readText, root } from "./support/repo.js";
 import { compileSamples, tsFences } from "./support/samples.js";
 
-const LANGS: readonly { lang: string; dir: string; prefix: string }[] = [
+const LANGS = [
   { lang: "en", dir: "docs", prefix: "" },
-];
+  { lang: "fr", dir: "docs/fr", prefix: "/fr" },
+] as const;
 
 /** The markdown pages of one language, as paths relative to `dir` (the other language is skipped). */
 function pages(dir: string): string[] {
@@ -46,6 +48,19 @@ function linksOf(text: string): [string, string][] {
     match[2] ?? "",
   ]);
 }
+
+describe("docs: fr errors page", () => {
+  it("has one anchor per RENDERER_THREE: code, on the fragment the error links to", () => {
+    const text = readText("docs/fr/api/errors.md");
+    const codes = Object.values(RendererThreeErrorCodes);
+    expect(codes).toHaveLength(3);
+    for (const code of codes) {
+      const fragment = new GwenRendererThreeError(code, "probe").docsUrl?.split("#")[1];
+      expect(fragment, `docsUrl fragment of ${code}`).toBeTruthy();
+      expect(text, code).toContain(`### ${code} {#${fragment}}`);
+    }
+  });
+});
 
 describe.each(LANGS)("docs ($lang)", ({ dir, prefix }) => {
   it("the api page has a heading for every name of the root entry of public-api.snap.json", () => {
@@ -96,6 +111,14 @@ describe.each(LANGS)("docs ($lang)", ({ dir, prefix }) => {
   });
 });
 
+describe("docs: twins", () => {
+  it("every page of the English site has a French twin and the reverse", () => {
+    const en = pages("docs");
+    expect(en.length).toBeGreaterThan(4);
+    expect(pages("docs/fr")).toEqual(en);
+  });
+});
+
 describe("README", () => {
   it("shows useThree usage, links the docs site and no longer says the bodies are inert", () => {
     const text = readText("README.md");
@@ -137,4 +160,13 @@ describe("docs: code samples", () => {
     expect(fences.length).toBeGreaterThan(8);
     expect(compileSamples(fences)).toEqual([]);
   }, 60_000);
+
+  it("the French pages carry the same ts fences as the English ones", () => {
+    expect(englishFences().length).toBeGreaterThan(8);
+    for (const page of pages("docs")) {
+      expect(tsFences(readText(`docs/fr/${page}`)), page).toEqual(
+        tsFences(readText(`docs/${page}`)),
+      );
+    }
+  });
 });
