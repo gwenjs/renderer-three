@@ -62,6 +62,7 @@ describe("repository shape", () => {
       "@gwenjs/core",
       "@gwenjs/kit",
       "@gwenjs/plugin-conformance",
+      "@gwenjs/renderer-core",
       "@gwenjs/schema",
       "@gwenjs/vite",
     ];
