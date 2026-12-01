@@ -1,0 +1,97 @@
+# API
+
+```ts
+import { ThreeRendererPlugin, useThree } from "@gwenjs/renderer-three";
+```
+
+The `./module` entry holds the build-time module, and `./three` re-exports `three`.
+
+## ThreeRendererPlugin
+
+`ThreeRendererPlugin(options?: ThreeRendererOptions): GwenPlugin`
+
+Registers one canvas layer on the render host and provides the `renderer:three` service. It requires the services `layerManager`, `transform:2d` and `transform:3d`. Without the render host `engine.use` rejects with a plugin dependency error that names `layerManager`.
+
+A surface renderer owns one world layer: `layers` with two world layers rejects the install with `RENDERER:SURFACE_INVALID`.
+
+## useThree
+
+`useThree(options?: ThreeActorOptions): ThreeActorHandle`
+
+Binds the actor being set up to one three.js object. Call it synchronously in a `defineActor` factory. It tracks the pose of the entity, and detaches the object when the actor is destroyed. Outside an actor it throws `CORE:OUTSIDE_ACTOR_CONTEXT` naming `useThree`; with no `ThreeRendererPlugin` installed it throws `CORE:PLUGIN_NOT_FOUND` naming `renderer:three`.
+
+## ThreeActorOptions
+
+| Member | Type | Meaning |
+|---|---|---|
+| `pose` | `"transform3d" \| "transform2d" \| ((object: Object3D) => void)` | Where the pose of the object comes from. Default `"transform3d"`. See [poses](../guide/poses.md). |
+
+## ThreeActorHandle
+
+| Member | Behaviour |
+|---|---|
+| `attach(object)` | Adds the object to the scene and starts posing it. Replaces the previous object of the handle. Throws [`RENDERER_THREE:OBJECT_ALREADY_ATTACHED`](./errors.md#renderer-three-object-already-attached) when another handle holds the object. |
+| `detach()` | Removes the object from the scene without disposing it, and stops posing it. |
+| `object` | The attached object, or `null`. |
+
+## ThreeRendererService
+
+The service provided under `renderer:three`. Read it with `useService("renderer:three")` or `engine.inject("renderer:three")`.
+
+| Member | Behaviour |
+|---|---|
+| `name` | `"renderer:three"`. |
+| `scene` | The three.js `Scene`, from the moment the plugin is installed. |
+| `bind(entity, pose?)` | Binds an entity to one object and returns a `ThreeActorHandle`. `useThree()` calls it for the current actor; call it yourself from a system that has an entity id and no actor. |
+| `getLayerElement(name)` | The canvas of the layer. Throws [`RENDERER_THREE:NOT_MOUNTED`](./errors.md#renderer-three-not-mounted) before the mount, and `RENDERER:UNKNOWN_LAYER` for another name. |
+
+The service also implements the surface contract of the render host (`mount`, `unmount`, `resize`, `renderViews`).
+
+```ts
+import type { GwenEngine } from "@gwenjs/core";
+
+export function sceneOf(engine: GwenEngine) {
+  return engine.inject("renderer:three").scene;
+}
+```
+
+## ThreeRendererOptions
+
+| Option | Type | Default |
+|---|---|---|
+| `layer` | `string` | `"world"` |
+| `order` | `number` | `0` |
+| `layers` | `Record<string, LayerDef>` | one world layer named `layer` |
+| `antialias` | `boolean` | `false` |
+| `clearColor` | `number` | `0x000000` |
+| `createRenderer` | `(canvas: HTMLCanvasElement) => RendererLike` | a `WebGLRenderer` on the canvas |
+
+`createRenderer` is a function, so it cannot come from `gwen.config.ts`.
+
+## ThreeRendererModuleOptions
+
+The serialisable subset of the options: `layer`, `order`, `antialias` and `clearColor`. It types the `rendererThree` key of `gwen.config.ts`.
+
+## ThreeRendererProvides
+
+The declaration merged into `GwenProvides`: `{ "renderer:three": ThreeRendererService }`.
+
+## RendererLike
+
+The subset of `WebGLRenderer` the plugin calls: `setPixelRatio`, `setSize`, `setViewport`, `setScissor`, `setScissorTest`, `setClearColor`, `clear`, `render`, `dispose` and `forceContextLoss`. A test implements it with a stub.
+
+## RendererThreeErrorCodes
+
+The three codes: `RENDERER_THREE:WEBGL_UNAVAILABLE`, `RENDERER_THREE:NOT_MOUNTED` and `RENDERER_THREE:OBJECT_ALREADY_ATTACHED`. See [errors](./errors.md).
+
+## RendererThreeErrorCode
+
+The union of the three values of `RendererThreeErrorCodes`.
+
+## GwenRendererThreeError
+
+The class of every error of the plugin. Its `docsUrl` points at the anchor of its code on [the errors page](./errors.md).
+
+## Module
+
+`@gwenjs/renderer-three/module` adds `ThreeRendererPlugin` to the app, reads the `rendererThree` key of `gwen.config.ts`, and auto-imports `useThree`.

@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "three": "0.186.1",
+  "fixture": "fixtures/bundle/entry.ts (vite build, lib es, minify: true; three bundled; @gwenjs/* external)",
+  "importSet": [
+    "WebGLRenderer",
+    "Scene",
+    "Camera"
+  ],
+  "reference": {
+    "physics3dWasmGzip": 292045,
+    "source": "gwenjs/gwen wasm-size.json variants.physics3d (f835ddcd)"
+  },
+  "tolerance": 0.05,
+  "toleranceMinBytes": 2048,
+  "entries": {
+    "renderer-three": {
+      "jsGzip": {
+        "baseline": 137397,
+        "budget": 144267
+      },
+      "jsBrotli": {
+        "baseline": 110879,
+        "budget": 116423
+      }
+    },
+    "app-3d-three-increment": {
+      "jsGzip": {
+        "baseline": 128522,
+        "budget": 134949
+      },
+      "jsBrotli": {
+        "baseline": 104597,
+        "budget": 109827
+      }
+    }
+  }
+}

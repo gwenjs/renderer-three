@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Coverage
+coverage/
+
+# Verdaccio local registry (non commité — résolution locale uniquement)
+.npmrc
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+docs/.vitepress/dist
+docs/.vitepress/cache
+
+# gwen plugin output in a fixture app
+.gwen/
