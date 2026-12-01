@@ -1,4 +1,4 @@
-import type { LayerDef, SurfaceRendererService } from "@gwenjs/schema";
+import type { EntityId, LayerDef, SurfaceRendererService } from "@gwenjs/schema";
 import type { Object3D, Scene, WebGLRenderer } from "three";
 
 /** The GPU seam: the subset of `WebGLRenderer` the plugin calls. A stub implements it in tests. */
@@ -38,6 +38,8 @@ export interface ThreeRendererService extends SurfaceRendererService {
   readonly name: "renderer:three";
   /** Exists from construction; lights and static objects go here. */
   readonly scene: Scene;
+  /** Bind `entity` to one object. `useThree()` calls it for the current actor. */
+  bind(entity: EntityId, pose?: ThreeActorOptions["pose"]): ThreeActorHandle;
 }
 
 /** Declaration merged into `GwenProvides` by `augment.ts`. */
@@ -47,6 +49,7 @@ export interface ThreeRendererProvides {
 
 /** Options of {@link useThree}. */
 export interface ThreeActorOptions {
+  /** `"transform3d"` is read by the transform:3d reader, added in the next release. */
   pose?: "transform3d" | "transform2d" | ((object: Object3D) => void);
 }
 

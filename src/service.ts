@@ -1,6 +1,8 @@
 import { GwenError, RENDERER_CONTRACT_VERSION } from "@gwenjs/schema";
 import type { IGwenLogger, LayerDef, RenderView } from "@gwenjs/schema";
 import { Camera, Scene, WebGLRenderer } from "three";
+import { createBindings } from "./bindings.js";
+import type { PoseReaders } from "./bindings.js";
 import { disposeSceneResources } from "./dispose.js";
 import { GwenRendererThreeError, RendererThreeErrorCodes } from "./errors.js";
 import type { RendererLike, ThreeRendererOptions, ThreeRendererService } from "./types.js";
@@ -16,12 +18,14 @@ function createCamera(): Camera {
 export function createThreeService(
   log: IGwenLogger,
   options: ThreeRendererOptions,
+  readers: PoseReaders,
 ): ThreeRendererService {
   const layerName = options.layer ?? "world";
   const layers: Record<string, LayerDef> = options.layers ?? {
     [layerName]: { order: options.order ?? 0, coordinate: "world" },
   };
   const scene = new Scene();
+  const bindings = createBindings(scene, readers);
   const cameras: Camera[] = [];
   let canvas: HTMLCanvasElement | undefined;
   let gpu: RendererLike | undefined;
@@ -42,6 +46,7 @@ export function createThreeService(
     kind: "surface",
     layers,
     scene,
+    bind: bindings.bind,
     mount(container) {
       if (canvas !== undefined) return;
       const element = container.ownerDocument.createElement("canvas");
@@ -70,6 +75,7 @@ export function createThreeService(
     unmount() {
       if (canvas === undefined) return;
       disposeSceneResources(scene);
+      bindings.clear();
       gpu?.dispose();
       gpu?.forceContextLoss();
       canvas.remove();
@@ -99,6 +105,7 @@ export function createThreeService(
     },
     renderViews(views: readonly RenderView[]) {
       if (canvas === undefined || gpu === undefined) return;
+      bindings.write();
       if (views.length === 0) {
         gpu.setScissor(0, 0, canvas.width, canvas.height);
         gpu.clear();

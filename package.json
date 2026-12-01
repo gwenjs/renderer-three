@@ -79,7 +79,8 @@
     ],
     "requires": {
       "services": [
-        "layerManager"
+        "layerManager",
+        "transform:2d"
       ]
     }
   }
