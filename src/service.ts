@@ -1,8 +1,16 @@
 import { GwenError, RENDERER_CONTRACT_VERSION } from "@gwenjs/schema";
-import type { IGwenLogger, LayerDef } from "@gwenjs/schema";
-import { Scene, WebGLRenderer } from "three";
+import type { IGwenLogger, LayerDef, RenderView } from "@gwenjs/schema";
+import { Camera, Scene, WebGLRenderer } from "three";
+import { disposeSceneResources } from "./dispose.js";
 import { GwenRendererThreeError, RendererThreeErrorCodes } from "./errors.js";
 import type { RendererLike, ThreeRendererOptions, ThreeRendererService } from "./types.js";
+
+function createCamera(): Camera {
+  const camera = new Camera();
+  camera.matrixAutoUpdate = false;
+  camera.matrixWorldAutoUpdate = false;
+  return camera;
+}
 
 /** Build the surface service of one engine. All state lives in this closure. */
 export function createThreeService(
@@ -14,9 +22,11 @@ export function createThreeService(
     [layerName]: { order: options.order ?? 0, coordinate: "world" },
   };
   const scene = new Scene();
+  const cameras: Camera[] = [];
   let canvas: HTMLCanvasElement | undefined;
   let gpu: RendererLike | undefined;
   let size: readonly [number, number, number] | undefined;
+  let warned = false;
 
   const applySize = (): void => {
     if (canvas === undefined || gpu === undefined || size === undefined) return;
@@ -38,10 +48,19 @@ export function createThreeService(
       element.style.width = "100%";
       element.style.height = "100%";
       container.appendChild(element);
-      gpu = (
-        options.createRenderer ??
-        ((target) => new WebGLRenderer({ canvas: target, antialias: options.antialias ?? false }))
-      )(element);
+      try {
+        gpu = (
+          options.createRenderer ??
+          ((target) => new WebGLRenderer({ canvas: target, antialias: options.antialias ?? false }))
+        )(element);
+      } catch (cause) {
+        element.remove();
+        throw new GwenRendererThreeError(
+          RendererThreeErrorCodes.WEBGL_UNAVAILABLE,
+          "WebGL2 is not available, so the three.js renderer cannot create its context.",
+          { composable: "ThreeRendererPlugin", cause },
+        );
+      }
       canvas = element;
       gpu.setPixelRatio(1);
       gpu.setScissorTest(true);
@@ -50,11 +69,14 @@ export function createThreeService(
     },
     unmount() {
       if (canvas === undefined) return;
+      disposeSceneResources(scene);
       gpu?.dispose();
       gpu?.forceContextLoss();
       canvas.remove();
       canvas = undefined;
       gpu = undefined;
+      cameras.length = 0;
+      warned = false;
     },
     resize(width, height, dpr) {
       size = [width, height, dpr];
@@ -75,6 +97,33 @@ export function createThreeService(
       }
       return canvas;
     },
-    renderViews() {},
+    renderViews(views: readonly RenderView[]) {
+      if (canvas === undefined || gpu === undefined) return;
+      if (views.length === 0) {
+        gpu.setScissor(0, 0, canvas.width, canvas.height);
+        gpu.clear();
+        if (!warned && __GWEN_DEV__ && scene.children.length > 0) {
+          warned = true;
+          log.warn("The three.js renderer has objects to draw but no active camera view.");
+        }
+        return;
+      }
+      for (const [index, view] of views.entries()) {
+        const camera = cameras[index] ?? createCamera();
+        cameras[index] = camera;
+        camera.matrixWorldInverse.fromArray(view.viewMatrix);
+        camera.matrixWorld.copy(camera.matrixWorldInverse).invert();
+        camera.projectionMatrix.fromArray(view.projectionMatrix);
+        camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+        const { x, y, width, height } = view.pixelRect;
+        const left = Math.round(x);
+        const w = Math.round(width);
+        const h = Math.round(height);
+        const bottom = canvas.height - Math.round(y) - h;
+        gpu.setViewport(left, bottom, w, h);
+        gpu.setScissor(left, bottom, w, h);
+        gpu.render(scene, camera);
+      }
+    },
   };
 }
