@@ -49,7 +49,7 @@ export interface ThreeRendererProvides {
 
 /** Options of {@link useThree}. */
 export interface ThreeActorOptions {
-  /** `"transform3d"` is read by the transform:3d reader, added in the next release. */
+  /** Default `"transform3d"`: the pose read through `transform:3d`. `"transform2d"` reads `transform:2d`. */
   pose?: "transform3d" | "transform2d" | ((object: Object3D) => void);
 }
 
