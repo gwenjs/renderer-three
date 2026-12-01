@@ -27,6 +27,9 @@ importers:
       '@gwenjs/plugin-conformance':
         specifier: 1.0.0-integration.20261201082923.gd69acf0
         version: 1.0.0-integration.20261201082923.gd69acf0(@gwenjs/core@1.0.0-integration.20261201082923.gd69acf0)(@gwenjs/kit@1.0.0-integration.20261201082923.gd69acf0)(@gwenjs/schema@1.0.0-integration.20261201082923.gd69acf0)(vitest@4.1.12(@types/node@25.9.12)(happy-dom@18.0.1)(vite@8.4.0(@types/node@25.9.12)(jiti@2.6.1)))
+      '@gwenjs/renderer-core':
+        specifier: 1.0.0-integration.20261201082923.gd69acf0
+        version: 1.0.0-integration.20261201082923.gd69acf0
       '@gwenjs/schema':
         specifier: 1.0.0-integration.20261201082923.gd69acf0
         version: 1.0.0-integration.20261201082923.gd69acf0
