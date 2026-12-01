@@ -21,8 +21,8 @@ function currentEntity(): EntityId {
 
 /**
  * Bind the actor being set up to one three.js object. Call it synchronously in a `defineActor` factory.
- * The object follows the pose of the actor's entity (`transform2d`) or the callback.
- * The default `"transform3d"` does not move the object yet.
+ * The object follows the pose of the actor's entity (`transform3d` by default, or `transform2d`)
+ * or the callback.
  */
 export function useThree(options: ThreeActorOptions = {}): ThreeActorHandle {
   const entity = currentEntity();

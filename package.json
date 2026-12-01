@@ -80,7 +80,8 @@
     "requires": {
       "services": [
         "layerManager",
-        "transform:2d"
+        "transform:2d",
+        "transform:3d"
       ]
     }
   }
