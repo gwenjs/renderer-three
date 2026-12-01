@@ -28,6 +28,29 @@ export default defineConfig({
         ],
       },
     },
-    fr: { label: "Francais", lang: "fr", link: "/fr/" },
+    fr: {
+      label: "Français",
+      lang: "fr",
+      link: "/fr/",
+      themeConfig: {
+        sidebar: [
+          {
+            text: "Guide",
+            items: [
+              { text: "Démarrage", link: "/fr/getting-started" },
+              { text: "Poses", link: "/fr/guide/poses" },
+              { text: "Canvas et cycle de vie", link: "/fr/guide/lifecycle" },
+            ],
+          },
+          {
+            text: "Référence",
+            items: [
+              { text: "API", link: "/fr/api/" },
+              { text: "Erreurs", link: "/fr/api/errors" },
+            ],
+          },
+        ],
+      },
+    },
   },
 });
