@@ -3,7 +3,7 @@ import type { RealEngineHandle } from "@gwenjs/core/testing";
 import { RenderHostPlugin, ScreenPlugin } from "@gwenjs/renderer-core";
 import { MockSizeProvider } from "@gwenjs/renderer-core/testing";
 import type { MockSizeProviderHandle } from "@gwenjs/renderer-core/testing";
-import type { GwenPlugin } from "@gwenjs/schema";
+import type { CameraState, GwenLogEntry, GwenPlugin, IGwenLogProvider } from "@gwenjs/schema";
 import type { Camera, Scene } from "three";
 import { ThreeRendererPlugin } from "../../src/plugin.js";
 import type { RendererLike, ThreeRendererOptions } from "../../src/types.js";
@@ -45,11 +45,20 @@ export function createStub(): Stub {
   return { renderer, calls, named: (name) => calls.filter((call) => call.name === name) };
 }
 
+export const MAIN_CAMERA: CameraState = {
+  worldTransform: { position: { x: 0, y: 0, z: 5 }, rotation: { x: 0, y: 0, z: 0 } },
+  projection: { type: "perspective", fov: Math.PI / 3, near: 0.1, far: 100 },
+  viewportId: "main",
+  active: true,
+  priority: 0,
+};
+
 export interface Session {
   readonly handle: RealEngineHandle;
   readonly container: HTMLElement;
   readonly sizes: MockSizeProviderHandle;
   readonly stub: Stub;
+  readonly warnings: string[];
   /** The plugin with the stub GPU seam. */
   plugin(options?: ThreeRendererOptions): GwenPlugin;
 }
@@ -58,10 +67,17 @@ const open: Session[] = [];
 
 /** One real engine on a real render host and screen plugin, the stub as the only fake. */
 export async function openSession(host = true): Promise<Session> {
+  const warnings: string[] = [];
+  const provider: IGwenLogProvider = {
+    handle(entry: GwenLogEntry) {
+      if (entry.level === "warn") warnings.push(entry.message);
+    },
+  };
   const handle = await createRealEngine({
     variant: "light",
     maxEntities: 64,
     physicsHz: 60,
+    logger: { providers: [provider], minLevel: "warn" },
   });
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -72,6 +88,7 @@ export async function openSession(host = true): Promise<Session> {
     container,
     sizes,
     stub,
+    warnings,
     plugin: (options = {}) =>
       ThreeRendererPlugin({ createRenderer: () => stub.renderer, ...options }),
   };
