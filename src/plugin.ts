@@ -24,9 +24,11 @@ export const ThreeRendererPlugin = definePlugin(
     let host: LayerHost | undefined;
     return {
       name: "@gwenjs/renderer-three",
-      requires: { services: ["layerManager"] },
+      requires: { services: ["layerManager", "transform:2d"] },
       setup(engine) {
-        const service = createThreeService(engine.logger.child("@gwenjs/renderer-three"), options);
+        const service = createThreeService(engine.logger.child("@gwenjs/renderer-three"), options, {
+          transform2d: engine.inject("transform:2d"),
+        });
         engine.provide("renderer:three", service);
         host = engine.inject("layerManager");
         host.register(service);
