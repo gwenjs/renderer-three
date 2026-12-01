@@ -1,10 +1,26 @@
 # @gwenjs/renderer-three
 
-Three.js renderer plugin for GWEN.
+Three.js renderer plugin for GWEN: one WebGL canvas, one draw per active camera, and three.js objects that follow their actors.
 
 ```sh
 gwen add renderer-three
 ```
+
+## Usage
+
+```ts
+import { defineActor, definePrefab, useTransform3D } from "@gwenjs/core/actor";
+import { useThree } from "@gwenjs/renderer-three";
+import { BoxGeometry, Mesh, MeshNormalMaterial } from "@gwenjs/renderer-three/three";
+
+export const Crate = defineActor("Crate", definePrefab([]), () => {
+  const transform = useTransform3D();
+  useThree().attach(new Mesh(new BoxGeometry(1, 1, 1), new MeshNormalMaterial()));
+  return { transform };
+});
+```
+
+The module registers the plugin and auto-imports `useThree`. The object follows the `transform:3d` pose of the actor; `useThree({ pose: "transform2d" })` follows the 2D node and a function sets the pose itself. Guide, API and errors: https://gwenjs.github.io/renderer-three/
 
 ## Peers
 
@@ -22,7 +38,9 @@ gwen add renderer-three
 `ThreeRendererService`. The `./module` entry exports `default`. The `./three` entry re-exports
 `three`.
 
-The bodies are inert until the behaviour PRs land.
+## Maintaining
+
+`bundle-budget.json` holds the measured size of the plugin bundle and the budget the `bundle` test enforces. Every bump of `three` re-runs the measurement in the same PR: `node scripts/measure-bundle.mjs --write`, after `pnpm build`. A bump also changes the names of the `three` entry: run `pnpm exec gwen-conformance check --profile plugin --write` to rewrite `public-api.snap.json`, then `node scripts/readme-three-names.mjs --write` to regenerate the block below.
 
 ## The three entry
 
