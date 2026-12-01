@@ -1,8 +1,8 @@
-import { GwenError, RENDERER_CONTRACT_VERSION } from "@gwenjs/schema";
 import { definePlugin } from "@gwenjs/kit/plugin";
-import { Scene } from "three";
+import type { LayerHost } from "@gwenjs/schema";
 import "./augment.js";
-import type { ThreeRendererOptions, ThreeRendererService } from "./types.js";
+import { createThreeService } from "./service.js";
+import type { ThreeRendererOptions } from "./types.js";
 
 const DEFAULTS: ThreeRendererOptions = {
   layer: "world",
@@ -11,27 +11,7 @@ const DEFAULTS: ThreeRendererOptions = {
   clearColor: 0x000000,
 };
 
-function createInertService(options: ThreeRendererOptions): ThreeRendererService {
-  const layer = options.layer ?? "world";
-  return {
-    name: "renderer:three",
-    contractVersion: RENDERER_CONTRACT_VERSION,
-    kind: "surface",
-    layers: { [layer]: { order: options.order ?? 0, coordinate: "world" } },
-    scene: new Scene(),
-    mount() {},
-    unmount() {},
-    resize() {},
-    getLayerElement(layerName: string): HTMLCanvasElement {
-      throw new GwenError("RENDERER:UNKNOWN_LAYER", `Unknown layer "${layerName}".`, {
-        composable: "ThreeRendererService.getLayerElement",
-      });
-    },
-    renderViews() {},
-  };
-}
-
-/** Three.js renderer plugin. Inert: the surface renderer replaces the service. */
+/** Three.js surface renderer plugin: registers one canvas layer on the render host. */
 export const ThreeRendererPlugin = definePlugin(
   {
     provides: ["renderer:three"],
@@ -40,10 +20,21 @@ export const ThreeRendererPlugin = definePlugin(
       validate: () => [],
     },
   },
-  (options) => ({
-    name: "@gwenjs/renderer-three",
-    setup(engine) {
-      engine.provide("renderer:three", createInertService(options));
-    },
-  }),
+  (options) => {
+    let host: LayerHost | undefined;
+    return {
+      name: "@gwenjs/renderer-three",
+      requires: { services: ["layerManager"] },
+      setup(engine) {
+        const service = createThreeService(engine.logger.child("@gwenjs/renderer-three"), options);
+        engine.provide("renderer:three", service);
+        host = engine.inject("layerManager");
+        host.register(service);
+      },
+      teardown() {
+        host?.unregister("renderer:three");
+        host = undefined;
+      },
+    };
+  },
 );

@@ -76,6 +76,11 @@
     "type": "plugin",
     "provides": [
       "renderer:three"
-    ]
+    ],
+    "requires": {
+      "services": [
+        "layerManager"
+      ]
+    }
   }
 }
