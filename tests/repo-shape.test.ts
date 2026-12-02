@@ -103,6 +103,24 @@ describe("repository shape", () => {
     expect(ci).toContain("gwenjs/gwen/.github/workflows/plugin-conformance.yml@");
   });
 
+  // These two read the workflow text. They do not prove the run.
+  it("the docs workflow strips the @gwenjs pins, installs, then builds, every action sha-pinned", () => {
+    const docs = readText(".github/workflows/deploy-docs.yml");
+    expect(docs).toMatch(
+      /startswith\("@gwenjs\/"\)[\s\S]*"dependencies","devDependencies","peerDependencies","peerDependenciesMeta"[\s\S]*pnpm install --no-frozen-lockfile --ignore-scripts[\s\S]*pnpm docs:build/,
+    );
+    const uses = docs.split("\n").filter((l) => /\buses:/.test(l));
+    expect(uses).toHaveLength(6);
+    expect(uses.every((l) => /@[0-9a-f]{40}\b/.test(l))).toBe(true);
+  });
+
+  it("the docs build runs on pull requests to main, deploy is skipped for them, they get their own group", () => {
+    const docs = readText(".github/workflows/deploy-docs.yml");
+    expect(docs).toMatch(/^ {2}pull_request:\n {4}branches:\n {6}- main$/m);
+    expect(docs).toMatch(/^ {2}deploy:\n {4}if: github\.event_name != 'pull_request'$/m);
+    expect(docs).toContain("pages-pr-");
+  });
+
   it("vitest.config.ts defines __GWEN_DEV__ and aliases nothing", () => {
     const config = readText("vitest.config.ts");
     expect(config).toContain("__GWEN_DEV__");
