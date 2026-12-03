@@ -7,6 +7,7 @@ import type {
   TransformSample2D,
   TransformSample3D,
 } from "@gwenjs/schema";
+import { Group } from "three";
 import type { Object3D, Scene } from "three";
 import { GwenRendererThreeError, RendererThreeErrorCodes } from "./errors.js";
 import type { ThreeActorHandle, ThreeActorOptions } from "./types.js";
@@ -19,24 +20,46 @@ export interface PoseReaders {
 
 /** The bindings of one service: every state lives in this closure. */
 export interface Bindings {
-  bind(entity: EntityId, pose?: ThreeActorOptions["pose"]): ThreeActorHandle;
+  bind<T extends Object3D = Object3D>(
+    entity: EntityId,
+    pose?: ThreeActorOptions<T>["pose"],
+  ): ThreeActorHandle<T>;
   /** Write the pose of every attached object. */
   write(): void;
   /** Detach every attached object and release its ref. */
   clear(): void;
 }
 
-interface Binding {
+/**
+ * A pose callback as a binding stores it. Method syntax keeps the `object` parameter bivariant, so a
+ * `(anchor, mesh: Mesh)` callback fits the bindings of every object type held as an `Object3D`.
+ */
+type PoseCallback<T extends Object3D> = {
+  place(anchor: Object3D, object: T): void;
+}["place"];
+
+interface Attached<T extends Object3D> {
+  readonly object: T;
+  /** The group of the scene that carries the pose; `object` is its only child. */
+  readonly holder: Group;
+}
+
+interface Binding<T extends Object3D = Object3D> {
   readonly entity: EntityId;
-  readonly pose: NonNullable<ThreeActorOptions["pose"]>;
+  readonly pose: "transform3d" | "transform2d" | PoseCallback<T>;
   ref2d: TransformRef2D | undefined;
   ref3d: TransformRef3D | undefined;
-  object: Object3D | null;
+  attached: Attached<T> | null;
+}
+
+interface Owner {
+  readonly binding: Binding;
+  readonly holder: Group;
 }
 
 export function createBindings(scene: Scene, readers: PoseReaders): Bindings {
   /** The attached objects, in attach order, with the binding that owns each. */
-  const owners = new Map<Object3D, Binding>();
+  const owners = new Map<Object3D, Owner>();
   const sample: TransformSample2D = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
 
   const sample3d: TransformSample3D = {
@@ -65,62 +88,77 @@ export function createBindings(scene: Scene, readers: PoseReaders): Bindings {
     binding.ref3d = undefined;
   };
   const drop = (binding: Binding): void => {
-    const { object } = binding;
-    if (object === null) return;
-    scene.remove(object);
+    if (binding.attached === null) return;
+    const { object, holder } = binding.attached;
+    holder.remove(object);
+    scene.remove(holder);
     owners.delete(object);
-    binding.object = null;
+    binding.attached = null;
   };
 
   return {
-    bind(entity, pose = "transform3d") {
-      const binding: Binding = { entity, pose, ref2d: undefined, ref3d: undefined, object: null };
+    bind<T extends Object3D>(entity: EntityId, pose: ThreeActorOptions<T>["pose"] = "transform3d") {
+      const binding: Binding<T> = {
+        entity,
+        pose,
+        ref2d: undefined,
+        ref3d: undefined,
+        attached: null,
+      };
       track(binding);
       return {
-        attach(object) {
+        attach(object: T) {
           const owner = owners.get(object);
-          if (owner === binding) return;
+          if (owner?.binding === binding) return;
           if (owner !== undefined) {
             throw new GwenRendererThreeError(
               RendererThreeErrorCodes.OBJECT_ALREADY_ATTACHED,
-              `This Object3D is already attached to entity ${owner.entity}.`,
+              `This Object3D is already attached to entity ${owner.binding.entity}.`,
               { composable: "ThreeActorHandle.attach" },
             );
           }
           drop(binding);
           track(binding);
-          scene.add(object);
-          owners.set(object, binding);
-          binding.object = object;
+          const holder = new Group();
+          holder.add(object);
+          scene.add(holder);
+          owners.set(object, { binding, holder });
+          binding.attached = { object, holder };
         },
         detach() {
           drop(binding);
           release(binding);
         },
         get object() {
-          return binding.object;
+          return binding.attached === null ? null : binding.attached.object;
         },
       };
     },
     write() {
-      for (const [object, { pose, ref2d, ref3d }] of owners) {
+      for (const [
+        object,
+        {
+          binding: { pose, ref2d, ref3d },
+          holder,
+        },
+      ] of owners) {
         if (typeof pose === "function") {
-          pose(object);
+          pose(holder, object);
         } else if (pose === "transform2d" && ref2d !== undefined) {
           if (!readers.transform2d.read(ref2d, sample)) continue;
-          object.position.set(sample.x, sample.y, 0);
-          object.rotation.set(0, 0, sample.rotation);
-          object.scale.set(sample.scaleX, sample.scaleY, 1);
+          holder.position.set(sample.x, sample.y, 0);
+          holder.rotation.set(0, 0, sample.rotation);
+          holder.scale.set(sample.scaleX, sample.scaleY, 1);
         } else if (pose === "transform3d" && ref3d !== undefined) {
           if (!readers.transform3d.read(ref3d, sample3d)) continue;
-          object.position.set(sample3d.x, sample3d.y, sample3d.z);
-          object.quaternion.set(sample3d.qx, sample3d.qy, sample3d.qz, sample3d.qw);
-          object.scale.set(sample3d.scaleX, sample3d.scaleY, sample3d.scaleZ);
+          holder.position.set(sample3d.x, sample3d.y, sample3d.z);
+          holder.quaternion.set(sample3d.qx, sample3d.qy, sample3d.qz, sample3d.qw);
+          holder.scale.set(sample3d.scaleX, sample3d.scaleY, sample3d.scaleZ);
         }
       }
     },
     clear() {
-      for (const binding of new Set(owners.values())) {
+      for (const { binding } of owners.values()) {
         drop(binding);
         release(binding);
       }

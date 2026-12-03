@@ -39,7 +39,10 @@ export interface ThreeRendererService extends SurfaceRendererService {
   /** Exists from construction; lights and static objects go here. */
   readonly scene: Scene;
   /** Bind `entity` to one object. `useThree()` calls it for the current actor. */
-  bind(entity: EntityId, pose?: ThreeActorOptions["pose"]): ThreeActorHandle;
+  bind<T extends Object3D = Object3D>(
+    entity: EntityId,
+    pose?: ThreeActorOptions<T>["pose"],
+  ): ThreeActorHandle<T>;
 }
 
 /** Declaration merged into `GwenProvides` by `augment.ts`. */
@@ -47,15 +50,25 @@ export interface ThreeRendererProvides {
   "renderer:three": ThreeRendererService;
 }
 
-/** Options of {@link useThree}. */
-export interface ThreeActorOptions {
-  /** Default `"transform3d"`: the pose read through `transform:3d`. `"transform2d"` reads `transform:2d`. */
-  pose?: "transform3d" | "transform2d" | ((object: Object3D) => void);
+/** Options of {@link useThree}. `T` is the type of the attached object; the default is any `Object3D`. */
+export interface ThreeActorOptions<T extends Object3D = Object3D> {
+  /**
+   * Default `"transform3d"`: the pose read through `transform:3d`. `"transform2d"` reads `transform:2d`.
+   * A function places `anchor`, the group that holds the attached `object`, once per render. The pose
+   * always places the anchor: the object keeps its own local transform as an offset from it.
+   */
+  pose?: "transform3d" | "transform2d" | ((anchor: Object3D, object: T) => void);
 }
 
-/** Handle returned by {@link useThree}. */
-export interface ThreeActorHandle {
-  attach(object: Object3D): void;
+/** Handle returned by {@link useThree}. `T` is the type of the attached object. */
+export interface ThreeActorHandle<T extends Object3D = Object3D> {
+  /**
+   * Put `object` in a group of the scene and pose that group. The object is never written: its own
+   * local position, rotation and scale stay an offset from the pose of the entity.
+   */
+  attach(object: T): void;
+  /** Remove the object and its group from the scene. The object is not disposed. */
   detach(): void;
-  readonly object: Object3D | null;
+  /** The attached object itself, not its group. */
+  readonly object: T | null;
 }
