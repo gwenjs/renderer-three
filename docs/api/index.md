@@ -16,23 +16,23 @@ A surface renderer owns one world layer: `layers` with two world layers rejects 
 
 ## useThree
 
-`useThree(options?: ThreeActorOptions): ThreeActorHandle`
+`useThree<T extends Object3D = Object3D>(options?: ThreeActorOptions<T>): ThreeActorHandle<T>`
 
-Binds the actor being set up to one three.js object. Call it synchronously in a `defineActor` factory. It tracks the pose of the entity, and detaches the object when the actor is destroyed. Outside an actor it throws `CORE:OUTSIDE_ACTOR_CONTEXT` naming `useThree`; with no `ThreeRendererPlugin` installed it throws `CORE:PLUGIN_NOT_FOUND` naming `renderer:three`.
+Binds the actor being set up to one three.js object. `T` is the type of that object (default `Object3D`): `useThree<Mesh>()` types `handle.object` and the `pose` callback as a `Mesh`. Call it synchronously in a `defineActor` factory. It tracks the pose of the entity, and detaches the object when the actor is destroyed. Outside an actor it throws `CORE:OUTSIDE_ACTOR_CONTEXT` naming `useThree`; with no `ThreeRendererPlugin` installed it throws `CORE:PLUGIN_NOT_FOUND` naming `renderer:three`.
 
 ## ThreeActorOptions
 
 | Member | Type | Meaning |
 |---|---|---|
-| `pose` | `"transform3d" \| "transform2d" \| ((object: Object3D) => void)` | Where the pose of the object comes from. Default `"transform3d"`. See [poses](../guide/poses.md). |
+| `pose` | `"transform3d" \| "transform2d" \| ((anchor: Object3D, object: T) => void)` | Where the pose of the object comes from. Default `"transform3d"`. A function receives the group to pose and the object, and places the group. See [poses](../guide/poses.md). |
 
 ## ThreeActorHandle
 
 | Member | Behaviour |
 |---|---|
-| `attach(object)` | Adds the object to the scene and starts posing it. Replaces the previous object of the handle. Throws [`RENDERER_THREE:OBJECT_ALREADY_ATTACHED`](./errors.md#renderer-three-object-already-attached) when another handle holds the object. |
-| `detach()` | Removes the object from the scene without disposing it, and stops posing it. |
-| `object` | The attached object, or `null`. |
+| `attach(object: T)` | Puts the object in a group of the scene and starts posing the group. The local transform of the object stays an offset from the pose. Replaces the previous object of the handle. Throws [`RENDERER_THREE:OBJECT_ALREADY_ATTACHED`](./errors.md#renderer-three-object-already-attached) when another handle holds the object. |
+| `detach()` | Removes the object and its group from the scene without disposing the object, and stops posing it. The local transform of the object is left as it is. |
+| `object` | The attached object itself (type `T`), not its group, or `null`. |
 
 ## ThreeRendererService
 

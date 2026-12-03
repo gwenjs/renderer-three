@@ -16,23 +16,23 @@ Un renderer de surface possède une seule couche monde : `layers` avec deux couc
 
 ## useThree
 
-`useThree(options?: ThreeActorOptions): ThreeActorHandle`
+`useThree<T extends Object3D = Object3D>(options?: ThreeActorOptions<T>): ThreeActorHandle<T>`
 
-Lie l'acteur en cours de construction à un objet three.js. Appelez-le de façon synchrone dans une fabrique `defineActor`. Il suit la pose de l'entité et détache l'objet quand l'acteur est détruit. Hors d'un acteur, il lève `CORE:OUTSIDE_ACTOR_CONTEXT` qui nomme `useThree` ; sans `ThreeRendererPlugin` installé, il lève `CORE:PLUGIN_NOT_FOUND` qui nomme `renderer:three`.
+Lie l'acteur en cours de construction à un objet three.js. `T` est le type de cet objet (défaut `Object3D`) : `useThree<Mesh>()` type `handle.object` et la fonction `pose` comme un `Mesh`. Appelez-le de façon synchrone dans une fabrique `defineActor`. Il suit la pose de l'entité et détache l'objet quand l'acteur est détruit. Hors d'un acteur, il lève `CORE:OUTSIDE_ACTOR_CONTEXT` qui nomme `useThree` ; sans `ThreeRendererPlugin` installé, il lève `CORE:PLUGIN_NOT_FOUND` qui nomme `renderer:three`.
 
 ## ThreeActorOptions
 
 | Membre | Type | Rôle |
 |---|---|---|
-| `pose` | `"transform3d" \| "transform2d" \| ((object: Object3D) => void)` | D'où vient la pose de l'objet. Défaut `"transform3d"`. Voir les [poses](../guide/poses.md). |
+| `pose` | `"transform3d" \| "transform2d" \| ((anchor: Object3D, object: T) => void)` | D'où vient la pose de l'objet. Défaut `"transform3d"`. Une fonction reçoit le groupe à poser et l'objet, et place le groupe. Voir les [poses](../guide/poses.md). |
 
 ## ThreeActorHandle
 
 | Membre | Comportement |
 |---|---|
-| `attach(object)` | Ajoute l'objet à la scène et commence à le poser. Remplace l'objet précédent du handle. Lève [`RENDERER_THREE:OBJECT_ALREADY_ATTACHED`](./errors.md#renderer-three-object-already-attached) quand un autre handle détient l'objet. |
-| `detach()` | Retire l'objet de la scène sans le libérer, et arrête de le poser. |
-| `object` | L'objet attaché, ou `null`. |
+| `attach(object: T)` | Place l'objet dans un groupe de la scène et commence à poser le groupe. La transformation locale de l'objet reste un décalage par rapport à la pose. Remplace l'objet précédent du handle. Lève [`RENDERER_THREE:OBJECT_ALREADY_ATTACHED`](./errors.md#renderer-three-object-already-attached) quand un autre handle détient l'objet. |
+| `detach()` | Retire l'objet et son groupe de la scène sans libérer l'objet, et arrête de le poser. La transformation locale de l'objet reste telle quelle. |
+| `object` | L'objet attaché lui-même (type `T`), pas son groupe, ou `null`. |
 
 ## ThreeRendererService
 
