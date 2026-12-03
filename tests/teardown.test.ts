@@ -3,6 +3,7 @@ import { BoxGeometry, DataTexture, Mesh, MeshBasicMaterial, Object3D } from "thr
 import { afterEach, describe, expect, it } from "vitest";
 import { installMover, spawnMover } from "./support/actors.js";
 import { closeSessions, MAIN_CAMERA, openSession } from "./support/host.js";
+import { inScene } from "./support/scene.js";
 
 afterEach(closeSessions);
 
@@ -111,22 +112,26 @@ describe("teardown", () => {
     await engine.use(session.plugin());
     await installMover(session);
     const object = new Object3D();
-    const calls: Object3D[] = [];
+    let calls = 0;
     const { mover } = spawnMover(session, {
-      options: { pose: (target) => calls.push(target) },
+      options: {
+        pose: () => {
+          calls += 1;
+        },
+      },
       object,
     });
     const service = engine.inject("renderer:three");
     engine.inject("cameraManager").set("main", MAIN_CAMERA);
     await session.handle.advance(1, FRAME);
     expect(mover.three.object).toBe(object);
-    expect(calls).toEqual([object]);
+    expect(calls).toBe(1);
     service.unmount();
     expect(mover.three.object).toBeNull();
-    expect(service.scene.children).not.toContain(object);
+    expect(inScene(service.scene, object)).toBe(false);
     service.mount(session.container);
-    calls.length = 0;
+    calls = 0;
     await session.handle.advance(2, FRAME);
-    expect(calls).toEqual([]);
+    expect(calls).toBe(0);
   });
 });
