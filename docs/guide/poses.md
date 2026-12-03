@@ -1,12 +1,12 @@
 # Poses
 
-A pose is how an attached object follows its actor. You choose it with the `pose` option of `useThree`. The renderer writes the pose onto the attached object once per render, before it draws, so an object is posed even while no camera is active.
+A pose is how an attached object follows its actor. You choose it with the `pose` option of `useThree`. The renderer puts the attached object in a group of the scene and writes the pose on that group once per render, before it draws, so an object is posed even while no camera is active. The object itself is never written.
 
-| `pose` | Read from | Written on the object |
+| `pose` | Read from | Written on the group of the object, never on the object |
 |---|---|---|
 | `"transform3d"` (default) | the `transform:3d` service | `position`, `quaternion` and the three axes of `scale` |
 | `"transform2d"` | the `transform:2d` service | `position` as `(x, y, 0)`, `rotation` as `(0, 0, angle)` in radians, `scale` as `(sx, sy, 1)` |
-| a function | your code | whatever the function writes |
+| a function | your code | whatever the function writes on the group it receives |
 
 ## transform3d
 
@@ -50,7 +50,7 @@ export const Card = defineActor("Card", definePrefab([]), () => {
 
 ## A callback
 
-A function replaces the transform pose. It runs once per render for each attached object, with that object, and writes what it wants.
+A function replaces the transform pose. It runs once per render for each attached object, with `(anchor, object)`: `anchor` is the group to pose and `object` is your attached object. Write on `anchor`, as the built-in poses do: the object keeps its local transform as an offset. Write `useThree<Mesh>({ pose: (anchor, mesh) => … })` to get `object` typed as a `Mesh`.
 
 ```ts
 import { defineActor, definePrefab } from "@gwenjs/core/actor";
@@ -60,9 +60,9 @@ import { Mesh, TorusGeometry, MeshNormalMaterial } from "@gwenjs/renderer-three/
 export const Ring = defineActor("Ring", definePrefab([]), () => {
   let angle = 0;
   useThree({
-    pose: (object) => {
+    pose: (anchor) => {
       angle += 0.02;
-      object.rotation.y = angle;
+      anchor.rotation.y = angle;
     },
   }).attach(new Mesh(new TorusGeometry(1, 0.2), new MeshNormalMaterial()));
   return {};
@@ -83,12 +83,28 @@ If the entity has no node of the kind the pose reads, the read is false and the 
 
 ## Units and parents
 
-The pose is the GWEN world pose of the node, written on the attached object, and the object is a child of the scene root. To offset a mesh from its actor, attach a `Group` and put the mesh inside it: the mesh keeps its local position inside the group.
+The pose is the GWEN world pose of the node. The renderer writes it on a group that is a child of the scene root, and your object is the only child of that group. The local `position`, `rotation` and `scale` of your object are therefore an offset in the space of the actor, and the renderer never overwrites them. The scale of the entity also scales the offset.
+
+```ts
+import { defineActor, definePrefab, useTransform3D } from "@gwenjs/core/actor";
+import { useThree } from "@gwenjs/renderer-three";
+import { BoxGeometry, Mesh, MeshNormalMaterial } from "@gwenjs/renderer-three/three";
+
+export const Slab = defineActor("Slab", definePrefab([]), () => {
+  const transform = useTransform3D();
+  const slab = new Mesh(new BoxGeometry(4, 1, 4), new MeshNormalMaterial());
+  slab.position.set(0, -0.5, 0);
+  useThree().attach(slab);
+  return { transform };
+});
+```
+
+The slab is drawn 0.5 below the entity in the space of the actor: it moves, turns and scales with the entity.
 
 ## Attach, detach and one object per actor
 
-- `attach(object)` adds the object to the scene. Attaching another object to the same handle removes the first one.
-- `detach()` removes the object from the scene. It does not dispose it, so you can attach it again.
+- `attach(object)` puts the object in a group and adds the group to the scene, so `object.parent` is that group, not the scene. Attaching another object to the same handle removes the first one.
+- `detach()` removes the object and its group from the scene. It neither disposes the object nor changes its local transform, so you can attach it again.
 - Destroying the actor detaches its object the same way.
 - One object belongs to one actor. Attaching it to a second actor throws [`RENDERER_THREE:OBJECT_ALREADY_ATTACHED`](../api/errors.md#renderer-three-object-already-attached); detach it from the first one before.
 - `useThree()` works only while an actor is being set up. Anywhere else it throws `CORE:OUTSIDE_ACTOR_CONTEXT` naming `useThree`.

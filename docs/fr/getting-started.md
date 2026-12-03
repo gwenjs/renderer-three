@@ -28,7 +28,7 @@ Le plugin exige trois services du moteur : `layerManager` (l'hôte de rendu, ins
 
 ## Attacher un mesh à un acteur
 
-`useThree()` lie l'acteur en cours de construction à un objet three.js. L'objet suit la transformation de l'acteur.
+`useThree()` lie l'acteur en cours de construction à un objet three.js. L'objet suit la transformation de l'acteur, et garde sa propre `position`, `rotation` et `scale` locales comme décalage par rapport à elle.
 
 ```ts
 import { defineActor, definePrefab, useTransform3D } from "@gwenjs/core/actor";

@@ -28,7 +28,7 @@ The plugin requires three engine services: `layerManager` (the render host, inst
 
 ## Attach a mesh to an actor
 
-`useThree()` binds the actor being set up to one three.js object. The object follows the transform of the actor.
+`useThree()` binds the actor being set up to one three.js object. The object follows the transform of the actor, and keeps its own local `position`, `rotation` and `scale` as an offset from it.
 
 ```ts
 import { defineActor, definePrefab, useTransform3D } from "@gwenjs/core/actor";

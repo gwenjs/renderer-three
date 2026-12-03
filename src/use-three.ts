@@ -3,6 +3,7 @@ import { useEntityId } from "@gwenjs/core/actor";
 import { useService } from "@gwenjs/core/system";
 import { GwenContextError, GwenContextErrorCodes } from "@gwenjs/kit";
 import type { EntityId } from "@gwenjs/schema";
+import type { Object3D } from "three";
 import type { ThreeActorHandle, ThreeActorOptions } from "./types.js";
 
 /** The entity of the actor being set up, or a context error that names `useThree`. */
@@ -21,12 +22,14 @@ function currentEntity(): EntityId {
 
 /**
  * Bind the actor being set up to one three.js object. Call it synchronously in a `defineActor` factory.
- * The object follows the pose of the actor's entity (`transform3d` by default, or `transform2d`)
- * or the callback.
+ * The pose of the actor's entity (`transform3d` by default, or `transform2d`) or the callback places
+ * a group that holds the object: the object keeps its own local transform as an offset from the pose.
  */
-export function useThree(options: ThreeActorOptions = {}): ThreeActorHandle {
+export function useThree<T extends Object3D = Object3D>(
+  options: ThreeActorOptions<T> = {},
+): ThreeActorHandle<T> {
   const entity = currentEntity();
-  const handle = useService("renderer:three").bind(entity, options.pose);
+  const handle = useService("renderer:three").bind<T>(entity, options.pose);
   onCleanup(() => handle.detach());
   return handle;
 }
