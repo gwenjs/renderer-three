@@ -32,9 +32,10 @@ export function section(manifest: Record<string, unknown>, name: string): Record
   return out;
 }
 
-/** Every `.ts` file under `dir` (not `.d.ts`). */
+/** Every `.ts` file under `dir` (not `.d.ts`). `node_modules` is skipped: the bundle test links the package into a fixture. */
 export function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
+    if (entry === "node_modules") return [];
     const full = path.join(dir, entry);
     if (statSync(full).isDirectory()) return sources(full);
     return full.endsWith(".ts") && !full.endsWith(".d.ts") ? [full] : [];
