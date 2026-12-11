@@ -21,6 +21,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
+import { engineEntryAliases, gwen } from "@gwenjs/vite";
 import { build } from "vite";
 
 const root = resolve(import.meta.dirname, "..");
@@ -58,6 +59,7 @@ async function buildLibrary(entry) {
       logLevel: "silent",
       mode: "production",
       define: { __GWEN_DEV__: "false" },
+      resolve: { alias: engineEntryAliases() },
       build: {
         outDir: out,
         emptyOutDir: true,
@@ -74,8 +76,6 @@ async function buildLibrary(entry) {
 
 /** Build one fixture app with the real gwen() plugin. */
 async function buildApp(name) {
-  // Loaded here so the library measure runs where the stack is not installed.
-  const { gwen } = await import("@gwenjs/vite");
   const appRoot = resolve(root, "fixtures", name);
   const out = mkdtempSync(join(tmpdir(), "renderer-three-app-"));
   // The module is resolved from the app root like an installed package: link this package there.

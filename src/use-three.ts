@@ -1,6 +1,6 @@
-import { onCleanup } from "@gwenjs/core";
-import { useEntityId } from "@gwenjs/core/actor";
-import { useService } from "@gwenjs/core/system";
+import { onCleanup } from "#gwen/core";
+import { useEntityId } from "#gwen/actor";
+import { useService } from "#gwen/system";
 import { GwenContextError, GwenContextErrorCodes } from "@gwenjs/kit";
 import type { EntityId } from "@gwenjs/schema";
 import type { Object3D } from "three";

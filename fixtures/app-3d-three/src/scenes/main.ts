@@ -1,4 +1,4 @@
-import { defineScene } from "@gwenjs/core/scene";
+import { defineScene } from "#gwen/scene";
 import { Camera, Scene, WebGLRenderer } from "three";
 
 export const Main = defineScene("main", () => {
