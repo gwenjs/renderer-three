@@ -1,9 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
-import { root, sources } from "./support/repo.js";
+import { root, sources, specifiersOf } from "./support/repo.js";
 
 /** Public entries of core a plugin may import at runtime. Never `/internal`, `/testing`, `/node`. */
 const CORE_ENTRIES = new Set([
@@ -13,6 +12,15 @@ const CORE_ENTRIES = new Set([
   "@gwenjs/core/scene",
 ]);
 const KIT_ENTRIES = new Set(["@gwenjs/kit", "@gwenjs/kit/plugin", "@gwenjs/kit/module"]);
+/** The engine entries of docs/kit/leaving-core.md. The build resolves each to its core subpath. */
+const ENGINE_ENTRIES = new Set([
+  "#gwen/core",
+  "#gwen/bridge",
+  "#gwen/system",
+  "#gwen/actor",
+  "#gwen/scene",
+  "#gwen/tween",
+]);
 
 /** Why a runtime specifier of `src` is refused, or `undefined` when it is allowed. */
 function refusal(specifier: string): string | undefined {
@@ -20,45 +28,8 @@ function refusal(specifier: string): string | undefined {
   if (specifier === "three") return undefined;
   if (specifier === "@gwenjs/schema") return undefined;
   if (KIT_ENTRIES.has(specifier) || CORE_ENTRIES.has(specifier)) return undefined;
+  if (ENGINE_ENTRIES.has(specifier)) return undefined;
   return `${specifier} is not @gwenjs/schema, @gwenjs/kit, a public @gwenjs/core entry or three`;
-}
-
-/** Every module specifier of one file: import, export-from, `import()` and `require()`. */
-function specifiersOf(file: string): string[] {
-  const sourceFile = ts.createSourceFile(
-    file,
-    readFileSync(file, "utf8"),
-    ts.ScriptTarget.ES2022,
-    true,
-  );
-  const found: string[] = [];
-  const visit = (node: ts.Node): void => {
-    if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-      node.moduleSpecifier !== undefined &&
-      ts.isStringLiteral(node.moduleSpecifier)
-    ) {
-      found.push(node.moduleSpecifier.text);
-    }
-    if (
-      ts.isImportTypeNode(node) &&
-      ts.isLiteralTypeNode(node.argument) &&
-      ts.isStringLiteral(node.argument.literal)
-    ) {
-      found.push(node.argument.literal.text);
-    }
-    if (ts.isCallExpression(node) && node.arguments.length > 0) {
-      const callee = node.expression;
-      const [first] = node.arguments;
-      const isImportCall = callee.kind === ts.SyntaxKind.ImportKeyword;
-      const isRequire = ts.isIdentifier(callee) && callee.text === "require";
-      if ((isImportCall || isRequire) && first !== undefined && ts.isStringLiteral(first))
-        found.push(first.text);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  return found;
 }
 
 function violations(dir: string): string[] {
@@ -83,7 +54,7 @@ describe("src imports", () => {
     expect(files.length).toBeGreaterThan(0);
     const all = files.flatMap(specifiersOf);
     expect(all).toEqual(
-      expect.arrayContaining(["@gwenjs/schema", "@gwenjs/kit/plugin", "@gwenjs/core", "three"]),
+      expect.arrayContaining(["@gwenjs/schema", "@gwenjs/kit/plugin", "#gwen/core", "three"]),
     );
     expect(violations(srcDir)).toEqual([]);
   });

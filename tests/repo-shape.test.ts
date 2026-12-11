@@ -1,7 +1,15 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { isRecord, readJson, readText, root, section } from "./support/repo.js";
+import {
+  isRecord,
+  readJson,
+  readText,
+  root,
+  section,
+  sources,
+  specifiersOf,
+} from "./support/repo.js";
 
 const CORE_RANGE = "^1.0.0-alpha.0";
 const SCHEMA_RANGE = "^0.1.1";
@@ -103,10 +111,50 @@ describe("repository shape", () => {
     expect(ci).toContain("gwenjs/gwen/.github/workflows/plugin-conformance.yml@");
   });
 
-  it("vitest.config.ts defines __GWEN_DEV__ and aliases nothing", () => {
+  it("vitest.config.ts defines __GWEN_DEV__, resolves the #gwen entries in every project and inlines renderer-core", () => {
     const config = readText("vitest.config.ts");
     expect(config).toContain("__GWEN_DEV__");
-    expect(config).not.toMatch(/alias/);
+    expect(config).toMatch(/import \{ engineEntryAliases \} from "@gwenjs\/vite"/);
+    const projects = config.match(/name: "(?:dev|prod|bundle)"/g) ?? [];
+    expect(projects).toHaveLength(3);
+    expect(config.match(/resolve,/g) ?? []).toHaveLength(3);
+    expect(config).toMatch(/const resolve = \{ alias: engineEntryAliases\(\) \}/);
+    expect(config).toMatch(/inline: \["@gwenjs\/renderer-core"\]/);
+  });
+
+  it("the library build resolves the #gwen entries with engineEntryAliases", () => {
+    for (const file of ["vite.config.ts", "scripts/measure-bundle.mjs"]) {
+      const config = readText(file);
+      expect(config, file).toMatch(
+        /import \{[^}]*\bengineEntryAliases\b[^}]*\} from "@gwenjs\/vite"/,
+      );
+      expect(config, file).toMatch(/resolve: \{ alias: engineEntryAliases\(\) \}/);
+    }
+  });
+
+  it("the editor types of the #gwen entries come from @gwenjs/vite/virtual in every tsconfig", () => {
+    for (const file of ["tsconfig.json", "tsconfig.test.json"]) {
+      const options = readJson(file).compilerOptions;
+      const types = isRecord(options) ? options.types : undefined;
+      expect(Array.isArray(types) ? types : [], file).toContain("@gwenjs/vite/virtual");
+    }
+  });
+
+  it("src, tests and fixtures import the core only through #gwen entries, the schema, core/testing and core/node", () => {
+    const offenders: string[] = [];
+    for (const dir of ["src", "tests", "fixtures"]) {
+      for (const file of sources(path.join(root, dir))) {
+        const rel = path.relative(root, file);
+        for (const specifier of specifiersOf(file)) {
+          if (specifier !== "@gwenjs/core" && !specifier.startsWith("@gwenjs/core/")) continue;
+          const testOnly =
+            specifier === "@gwenjs/core/testing" || specifier === "@gwenjs/core/node";
+          if (testOnly && dir === "tests") continue;
+          offenders.push(`${rel}: ${specifier}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
   });
 
   it("test:bundle runs the bundle project, which dev and prod leave out", () => {
