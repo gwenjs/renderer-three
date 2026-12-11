@@ -1,11 +1,5 @@
-import {
-  defineActor,
-  definePrefab,
-  useActor,
-  useTransform,
-  useTransform3D,
-} from "@gwenjs/core/actor";
-import { onUpdate } from "@gwenjs/core/system";
+import { defineActor, definePrefab, useActor, useTransform, useTransform3D } from "#gwen/actor";
+import { onUpdate } from "#gwen/system";
 import type { EntityId } from "@gwenjs/schema";
 import type { Object3D } from "three";
 import { useThree } from "../../src/index.js";
