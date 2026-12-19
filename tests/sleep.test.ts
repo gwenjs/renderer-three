@@ -97,6 +97,20 @@ describe("a sleeping keepAlive scene", () => {
     await navigate(session, (scenes) => scenes.back());
     expect(counted()).toEqual({ objects: 2, actors: 2, disposed: 0 });
   });
+
+  it("does not bring back after back() an object removed before it slept", async () => {
+    const { session, drawn } = await openDrawing();
+    const light = new PointLight();
+    const World = world([], () => useThreeObject(light).remove());
+    await startOn(
+      session,
+      World,
+      defineScene("Dungeon", () => {}),
+    );
+    await navigate(session, (scenes) => scenes.push("Dungeon"));
+    await navigate(session, (scenes) => scenes.back());
+    expect(drawn().has(light)).toBe(false);
+  });
 });
 
 describe("a scene under a modal overlay", () => {
