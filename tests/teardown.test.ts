@@ -138,6 +138,21 @@ describe("teardown", () => {
     expect(calls).toBe(0);
   });
 
+  it("stop disposes once a geometry that an attached object and an object added to the scene share", async () => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    await installMover(session);
+    const geometry = new BoxGeometry();
+    const disposed = { geometry: 0 };
+    geometry.addEventListener("dispose", () => (disposed.geometry += 1));
+    engine.inject("renderer:three").scene.add(new Mesh(geometry, new MeshBasicMaterial()));
+    spawnMover(session, { object: new Mesh(geometry, new MeshBasicMaterial()) });
+    await session.handle.advance(1, FRAME);
+    await session.handle.dispose();
+    expect(disposed).toEqual({ geometry: 1 });
+  });
+
   it("stop after a scene made objects disposes each resource exactly once, on each of two engines", async () => {
     const counts: { geometry: number; material: number }[] = [];
     for (const name of ["first", "second"]) {
