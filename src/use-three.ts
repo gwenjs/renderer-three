@@ -30,6 +30,6 @@ export function useThree<T extends Object3D = Object3D>(
 ): ThreeActorHandle<T> {
   const entity = currentEntity();
   const handle = useService("renderer:three").bind<T>(entity, options.pose);
-  onCleanup(() => handle.detach());
+  onCleanup(() => (options.dispose === false ? handle.detach() : handle.dispose()));
   return handle;
 }

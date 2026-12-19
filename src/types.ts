@@ -1,4 +1,5 @@
 import type { EntityId, LayerDef, SurfaceRendererService } from "@gwenjs/schema";
+import type { ResourceCounts } from "./dispose.js";
 import type { Object3D, Scene, WebGLRenderer } from "three";
 
 /** The GPU seam: the subset of `WebGLRenderer` the plugin calls. A stub implements it in tests. */
@@ -43,6 +44,11 @@ export interface ThreeRendererService extends SurfaceRendererService {
     entity: EntityId,
     pose?: ThreeActorOptions<T>["pose"],
   ): ThreeActorHandle<T>;
+  /**
+   * The use counts of the GPU resources (geometries, materials, textures) of the attached objects.
+   * `useThree()` retains and releases through it, so a shared resource is disposed once, with its last user.
+   */
+  readonly resources: ResourceCounts;
 }
 
 /** Declaration merged into `GwenProvides` by `augment.ts`. */
@@ -58,6 +64,11 @@ export interface ThreeActorOptions<T extends Object3D = Object3D> {
    * always places the anchor: the object keeps its own local transform as an offset from it.
    */
   pose?: "transform3d" | "transform2d" | ((anchor: Object3D, object: T) => void);
+  /**
+   * Default `true`: when the actor ends, the geometries, materials and textures of the attached object
+   * are disposed, once no other attached object uses them. `false`: the object is only detached.
+   */
+  dispose?: boolean;
 }
 
 /** Handle returned by {@link useThree}. `T` is the type of the attached object. */
@@ -69,6 +80,8 @@ export interface ThreeActorHandle<T extends Object3D = Object3D> {
   attach(object: T): void;
   /** Remove the object and its group from the scene. The object is not disposed. */
   detach(): void;
+  /** Detach the object and dispose the resources no other attached object uses. */
+  dispose(): void;
   /** The attached object itself, not its group. */
   readonly object: T | null;
 }

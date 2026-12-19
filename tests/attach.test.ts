@@ -517,7 +517,7 @@ describe("useThree attach and detach", () => {
     expect(disposed).toEqual({ geometry: 0, material: 0, texture: 0 });
   });
 
-  it("destroying the actor removes the object without disposing it", async () => {
+  it("destroying the actor removes the object and disposes its geometry and material", async () => {
     const geometry = new BoxGeometry();
     const material = new MeshBasicMaterial();
     const object = new Mesh(geometry, material);
@@ -531,7 +531,7 @@ describe("useThree attach and detach", () => {
     session.handle.engine.run(() => spawned.despawn());
     expect(inScene(sceneOf(session), object)).toBe(false);
     expect(object.parent).toBeNull();
-    expect(disposed).toEqual({ object: 0, geometry: 0, material: 0 });
+    expect(disposed).toEqual({ object: 0, geometry: 1, material: 1 });
   });
 
   it("an object freed by detach can be attached to another actor", async () => {

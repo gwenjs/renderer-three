@@ -1,6 +1,6 @@
 import type { Object3D } from "three";
 
-interface Disposable {
+export interface Disposable {
   dispose(): void;
 }
 
@@ -21,6 +21,11 @@ function isTexture(value: unknown): boolean {
  * A texture is released only when it sits on a material property such as `map`; uniform textures and `scene.background` or `scene.environment` are not.
  */
 export function disposeSceneResources(root: Object3D): void {
+  for (const item of collectResources(root)) item.dispose();
+}
+
+/** Every geometry, material and material texture under `root`, each one once. */
+export function collectResources(root: Object3D): Set<Disposable> {
   const owned = new Set<Disposable>();
   root.traverse((object) => {
     const geometry: unknown = Reflect.get(object, "geometry");
@@ -34,5 +39,38 @@ export function disposeSceneResources(root: Object3D): void {
       }
     }
   });
-  for (const item of owned) item.dispose();
+  return owned;
+}
+
+/**
+ * Counts the users of each resource: an object retains its resources while it is in the scene.
+ * A resource is disposed only when its last user releases it, so two actors can share one geometry.
+ */
+export interface ResourceCounts {
+  retain(root: Object3D): void;
+  /**
+   * Drop one use of every resource under `root`. With `dispose`, free the ones nobody uses any more.
+   * A resource that was never retained is left alone.
+   */
+  release(root: Object3D, dispose: boolean): void;
+}
+
+export function createResourceCounts(): ResourceCounts {
+  const uses = new Map<Disposable, number>();
+  return {
+    retain(root) {
+      for (const item of collectResources(root)) uses.set(item, (uses.get(item) ?? 0) + 1);
+    },
+    release(root, dispose) {
+      for (const item of collectResources(root)) {
+        const used = uses.get(item);
+        if (used === undefined) continue;
+        if (used > 1) uses.set(item, used - 1);
+        else {
+          uses.delete(item);
+          if (dispose) item.dispose();
+        }
+      }
+    },
+  };
 }
