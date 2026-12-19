@@ -38,3 +38,24 @@ export function countInScene(scene: Scene, object: Object3D): number {
   });
   return count;
 }
+
+/** Counts the `dispose` events of the resources it watches. */
+export interface Disposals {
+  readonly count: number;
+  watch<T extends { addEventListener(type: "dispose", listener: () => void): void }>(target: T): T;
+}
+
+export function disposals(): Disposals {
+  let count = 0;
+  return {
+    get count() {
+      return count;
+    },
+    watch(target) {
+      target.addEventListener("dispose", () => {
+        count += 1;
+      });
+      return target;
+    },
+  };
+}
