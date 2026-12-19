@@ -4,13 +4,16 @@
       "GwenRendererThreeError",
       "RendererThreeErrorCodes",
       "ThreeRendererPlugin",
-      "useThree"
+      "useThree",
+      "useThreeObject"
     ],
     "types": [
       "RendererLike",
       "RendererThreeErrorCode",
       "ThreeActorHandle",
       "ThreeActorOptions",
+      "ThreeObjectHandle",
+      "ThreeObjectOptions",
       "ThreeRendererModuleOptions",
       "ThreeRendererOptions",
       "ThreeRendererProvides",

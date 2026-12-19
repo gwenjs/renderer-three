@@ -18,7 +18,27 @@ Un renderer de surface possède une seule couche monde : `layers` avec deux couc
 
 `useThree<T extends Object3D = Object3D>(options?: ThreeActorOptions<T>): ThreeActorHandle<T>`
 
-Lie l'acteur en cours de construction à un objet three.js. `T` est le type de cet objet (défaut `Object3D`) : `useThree<Mesh>()` type `handle.object` et la fonction `pose` comme un `Mesh`. Appelez-le de façon synchrone dans une fabrique `defineActor`. Il suit la pose de l'entité. Quand l'acteur est détruit, il détache l'objet et libère ses géométries, matériaux et textures de matériau qu'aucun autre objet attaché n'utilise ; avec `dispose: false`, il ne fait que détacher. Hors d'un acteur, il lève `CORE:OUTSIDE_ACTOR_CONTEXT` qui nomme `useThree` ; sans `ThreeRendererPlugin` installé, il lève `CORE:PLUGIN_NOT_FOUND` qui nomme `renderer:three`.
+Lie l'acteur en cours de construction à un objet three.js. `T` est le type de cet objet (défaut `Object3D`) : `useThree<Mesh>()` type `handle.object` et la fonction `pose` comme un `Mesh`. Appelez-le de façon synchrone dans une fabrique `defineActor`. Il suit la pose de l'entité. Quand l'acteur est détruit, il détache l'objet et libère ses géométries, matériaux et textures de matériau qu'aucun autre objet attaché n'utilise ; avec `dispose: false`, il ne fait que détacher. Pendant que sa scène `keepAlive` dort, le groupe de l'objet est masqué. Hors d'un acteur, il lève `CORE:OUTSIDE_ACTOR_CONTEXT` qui nomme `useThree` ; sans `ThreeRendererPlugin` installé, il lève `CORE:PLUGIN_NOT_FOUND` qui nomme `renderer:three`.
+
+## useThreeObject
+
+`useThreeObject<T extends Object3D>(object: T, options?: ThreeObjectOptions): ThreeObjectHandle<T>`
+
+Place dans la scène un objet qui n'est pas un acteur (une lumière, un mesh statique) pour la durée de la portée appelante : une fabrique de scène, `onEnter`, un acteur ou un système. Quand cette portée se termine, l'objet quitte la scène et ses géométries, matériaux et textures de matériau que personne d'autre n'utilise sont libérés. Pendant qu'une scène `keepAlive` dort, ses objets sont hors de la scène et ne sont pas libérés ; ils reviennent quand on entre de nouveau dans la scène. Hors d'une portée, il lève `CORE:OUTSIDE_CLEANUP_CONTEXT` qui nomme `useThreeObject`, avant que l'objet soit ajouté. Optionnel : un jeu qui ne l'importe pas n'en contient rien.
+
+## ThreeObjectOptions
+
+| Membre | Type | Rôle |
+|---|---|---|
+| `dispose` | `boolean` | Défaut `true` : à la fin de la portée, libère les ressources que personne d'autre n'utilise. `false` : l'objet quitte seulement la scène. |
+
+## ThreeObjectHandle
+
+| Membre | Comportement |
+|---|---|
+| `object` | L'objet passé à `useThreeObject` (type `T`). |
+| `remove()` | Retire l'objet de la scène. Rien n'est libéré, ni alors ni à la fin de la portée. |
+| `dispose()` | Retire l'objet de la scène et libère les ressources que personne d'autre n'utilise. Un deuxième appel, ou `remove()` ensuite, ne fait rien. |
 
 ## ThreeActorOptions
 
@@ -97,4 +117,4 @@ La classe de toutes les erreurs du plugin. Son `docsUrl` pointe vers l'ancre de 
 
 ## Module
 
-`@gwenjs/renderer-three/module` ajoute `ThreeRendererPlugin` à l'application, lit la clé `rendererThree` de `gwen.config.ts` et importe `useThree` automatiquement.
+`@gwenjs/renderer-three/module` ajoute `ThreeRendererPlugin` à l'application, lit la clé `rendererThree` de `gwen.config.ts` et importe `useThree` et `useThreeObject` automatiquement.

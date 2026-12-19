@@ -20,7 +20,7 @@ export const Crate = defineActor("Crate", definePrefab([]), () => {
 });
 ```
 
-The module registers the plugin and auto-imports `useThree`. The object follows the `transform:3d` pose of the actor; `useThree({ pose: "transform2d" })` follows the 2D node and a function sets the pose itself. Guide, API and errors: https://gwenjs.github.io/renderer-three/
+The module registers the plugin and auto-imports `useThree` and `useThreeObject`. The object follows the `transform:3d` pose of the actor; `useThree({ pose: "transform2d" })` follows the 2D node and a function sets the pose itself. Guide, API and errors: https://gwenjs.github.io/renderer-three/
 
 ## Peers
 
@@ -32,10 +32,10 @@ The module registers the plugin and auto-imports `useThree`. The object follows 
 
 ## Surface
 
-`ThreeRendererPlugin`, `useThree`, `RendererThreeErrorCodes`, `GwenRendererThreeError`; types
-`RendererThreeErrorCode`, `RendererLike`, `ThreeActorHandle`, `ThreeActorOptions`,
-`ThreeRendererModuleOptions`, `ThreeRendererOptions`, `ThreeRendererProvides`,
-`ThreeRendererService`. The `./module` entry exports `default`. The `./three` entry re-exports
+`ThreeRendererPlugin`, `useThree`, `useThreeObject`, `RendererThreeErrorCodes`,
+`GwenRendererThreeError`; types `RendererThreeErrorCode`, `RendererLike`, `ThreeActorHandle`,
+`ThreeActorOptions`, `ThreeObjectHandle`, `ThreeObjectOptions`, `ThreeRendererModuleOptions`,
+`ThreeRendererOptions`, `ThreeRendererProvides`, `ThreeRendererService`. The `./module` entry exports `default`. The `./three` entry re-exports
 `three`.
 
 ## Maintaining
