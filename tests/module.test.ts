@@ -34,9 +34,12 @@ describe("module", () => {
     expect(added[0]).not.toHaveProperty("setup");
   });
 
-  it("the module auto-imports useThree from @gwenjs/renderer-three", async () => {
+  it("the module auto-imports useThree and useThreeObject from @gwenjs/renderer-three", async () => {
     const imports: AutoImport[] = [];
     await rendererThreeModule.setup({}, recordingKit([], imports));
-    expect(imports).toEqual([{ name: "useThree", from: "@gwenjs/renderer-three" }]);
+    expect(imports).toEqual([
+      { name: "useThree", from: "@gwenjs/renderer-three" },
+      { name: "useThreeObject", from: "@gwenjs/renderer-three" },
+    ]);
   });
 });

@@ -29,6 +29,16 @@ const TOLERANCE = 0.05;
 const TOLERANCE_MIN_BYTES = 2048;
 const REFERENCE_GZIP = 292045;
 
+/** The text of every .js file under `dir`, in name order. */
+function textOf(dir) {
+  return readdirSync(dir, { recursive: true })
+    .map(String)
+    .filter((f) => f.endsWith(".js"))
+    .sort()
+    .map((file) => readFileSync(join(dir, file), "utf8"))
+    .join("\n");
+}
+
 /** Gzip and brotli sizes of every .js file under `dir`, summed. */
 function sizeOf(dir) {
   const files = readdirSync(dir, { recursive: true })
@@ -46,11 +56,11 @@ function sizeOf(dir) {
       params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
     }).length;
   }
-  return { files, raw, jsGzip, jsBrotli };
+  return { files, raw, jsGzip, jsBrotli, text: textOf(dir) };
 }
 
 /** Bundle one fixture entry as a library: three bundled, every @gwenjs package external. */
-async function buildLibrary(entry) {
+async function buildLibrary(entry, define = {}) {
   const out = mkdtempSync(join(tmpdir(), "renderer-three-bundle-"));
   try {
     await build({
@@ -58,7 +68,7 @@ async function buildLibrary(entry) {
       configFile: false,
       logLevel: "silent",
       mode: "production",
-      define: { __GWEN_DEV__: "false" },
+      define: { __GWEN_DEV__: "false", ...define },
       resolve: { alias: engineEntryAliases() },
       build: {
         outDir: out,
@@ -103,6 +113,16 @@ async function buildApp(name) {
 /** The library fixture: the plugin, `useThree` and the three.js import set. */
 export async function measureLibrary() {
   return buildLibrary("fixtures/bundle/entry.ts");
+}
+
+/** The library fixture that also exports `useThreeObject`, with `define` on top of production. */
+export async function measureObjectLibrary(define = {}) {
+  return buildLibrary("fixtures/bundle/entry-object.ts", define);
+}
+
+/** The light app with the module and no `useThreeObject` import. */
+export async function measureThreeApp() {
+  return buildApp("app-3d-three");
 }
 
 /** The control fixture, which keeps the whole three namespace. */
@@ -157,5 +177,7 @@ if (import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   if (process.argv.includes("--write")) {
     writeFileSync(join(root, "bundle-budget.json"), `${JSON.stringify(record, null, 2)}\n`);
   }
-  process.stdout.write(`${JSON.stringify({ library, increment, record }, null, 2)}\n`);
+  // The bundle text is for the tests: the printed record holds only the numbers.
+  const numbers = (key, value) => (key === "text" ? undefined : value);
+  process.stdout.write(`${JSON.stringify({ library, increment, record }, numbers, 2)}\n`);
 }
