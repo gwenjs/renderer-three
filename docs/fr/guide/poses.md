@@ -105,6 +105,6 @@ La dalle est dessinée 0,5 sous l'entité dans l'espace de l'acteur : elle suit 
 
 - `attach(object)` place l'objet dans un groupe et ajoute ce groupe à la scène : `object.parent` est donc ce groupe, pas la scène. Attacher un autre objet au même handle retire le premier.
 - `detach()` retire l'objet et son groupe de la scène. Il ne libère pas l'objet et ne change pas sa transformation locale : vous pouvez le rattacher.
-- Détruire l'acteur détache son objet de la même façon.
+- Détruire l'acteur détache son objet et libère ses géométries, matériaux et textures de matériau, dès qu'aucun autre objet attaché ne les utilise. `useThree({ dispose: false })` ne fait que détacher. `dispose()` fait la même chose à tout moment.
 - Un objet appartient à un seul acteur. Le rattacher à un deuxième acteur lève [`RENDERER_THREE:OBJECT_ALREADY_ATTACHED`](../api/errors.md#renderer-three-object-already-attached) ; détachez-le d'abord du premier.
 - `useThree()` ne fonctionne que pendant la construction d'un acteur. Ailleurs, il lève `CORE:OUTSIDE_ACTOR_CONTEXT` qui nomme `useThree`.

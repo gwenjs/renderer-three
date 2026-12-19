@@ -9,6 +9,7 @@ import type {
 } from "@gwenjs/schema";
 import { Group } from "three";
 import type { Object3D, Scene } from "three";
+import type { ResourceCounts } from "./dispose.js";
 import { GwenRendererThreeError, RendererThreeErrorCodes } from "./errors.js";
 import type { ThreeActorHandle, ThreeActorOptions } from "./types.js";
 
@@ -26,7 +27,7 @@ export interface Bindings {
   ): ThreeActorHandle<T>;
   /** Write the pose of every attached object. */
   write(): void;
-  /** Detach every attached object and release its ref. */
+  /** Detach every attached object, dispose its resources and release its ref. */
   clear(): void;
 }
 
@@ -57,7 +58,11 @@ interface Owner {
   readonly holder: Group;
 }
 
-export function createBindings(scene: Scene, readers: PoseReaders): Bindings {
+export function createBindings(
+  scene: Scene,
+  readers: PoseReaders,
+  counts: ResourceCounts,
+): Bindings {
   /** The attached objects, in attach order, with the binding that owns each. */
   const owners = new Map<Object3D, Owner>();
   const sample: TransformSample2D = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
@@ -87,13 +92,14 @@ export function createBindings(scene: Scene, readers: PoseReaders): Bindings {
     binding.ref2d = undefined;
     binding.ref3d = undefined;
   };
-  const drop = (binding: Binding): void => {
+  const drop = (binding: Binding, dispose = false): void => {
     if (binding.attached === null) return;
     const { object, holder } = binding.attached;
     holder.remove(object);
     scene.remove(holder);
     owners.delete(object);
     binding.attached = null;
+    counts.release(object, dispose);
   };
 
   return {
@@ -122,11 +128,16 @@ export function createBindings(scene: Scene, readers: PoseReaders): Bindings {
           const holder = new Group();
           holder.add(object);
           scene.add(holder);
+          counts.retain(object);
           owners.set(object, { binding, holder });
           binding.attached = { object, holder };
         },
         detach() {
           drop(binding);
+          release(binding);
+        },
+        dispose() {
+          drop(binding, true);
           release(binding);
         },
         get object() {
@@ -159,7 +170,7 @@ export function createBindings(scene: Scene, readers: PoseReaders): Bindings {
     },
     clear() {
       for (const { binding } of owners.values()) {
-        drop(binding);
+        drop(binding, true);
         release(binding);
       }
     },

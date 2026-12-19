@@ -18,13 +18,14 @@ Un renderer de surface possède une seule couche monde : `layers` avec deux couc
 
 `useThree<T extends Object3D = Object3D>(options?: ThreeActorOptions<T>): ThreeActorHandle<T>`
 
-Lie l'acteur en cours de construction à un objet three.js. `T` est le type de cet objet (défaut `Object3D`) : `useThree<Mesh>()` type `handle.object` et la fonction `pose` comme un `Mesh`. Appelez-le de façon synchrone dans une fabrique `defineActor`. Il suit la pose de l'entité et détache l'objet quand l'acteur est détruit. Hors d'un acteur, il lève `CORE:OUTSIDE_ACTOR_CONTEXT` qui nomme `useThree` ; sans `ThreeRendererPlugin` installé, il lève `CORE:PLUGIN_NOT_FOUND` qui nomme `renderer:three`.
+Lie l'acteur en cours de construction à un objet three.js. `T` est le type de cet objet (défaut `Object3D`) : `useThree<Mesh>()` type `handle.object` et la fonction `pose` comme un `Mesh`. Appelez-le de façon synchrone dans une fabrique `defineActor`. Il suit la pose de l'entité. Quand l'acteur est détruit, il détache l'objet et libère ses géométries, matériaux et textures de matériau qu'aucun autre objet attaché n'utilise ; avec `dispose: false`, il ne fait que détacher. Hors d'un acteur, il lève `CORE:OUTSIDE_ACTOR_CONTEXT` qui nomme `useThree` ; sans `ThreeRendererPlugin` installé, il lève `CORE:PLUGIN_NOT_FOUND` qui nomme `renderer:three`.
 
 ## ThreeActorOptions
 
 | Membre | Type | Rôle |
 |---|---|---|
 | `pose` | `"transform3d" \| "transform2d" \| ((anchor: Object3D, object: T) => void)` | D'où vient la pose de l'objet. Défaut `"transform3d"`. Une fonction reçoit le groupe à poser et l'objet, et place le groupe. Voir les [poses](../guide/poses.md). |
+| `dispose` | `boolean` | Défaut `true` : quand l'acteur est détruit, les ressources de l'objet sont libérées dès qu'aucun autre objet attaché ne les utilise. `false` : l'objet est seulement détaché. |
 
 ## ThreeActorHandle
 
@@ -32,6 +33,7 @@ Lie l'acteur en cours de construction à un objet three.js. `T` est le type de c
 |---|---|
 | `attach(object: T)` | Place l'objet dans un groupe de la scène et commence à poser le groupe. La transformation locale de l'objet reste un décalage par rapport à la pose. Remplace l'objet précédent du handle. Lève [`RENDERER_THREE:OBJECT_ALREADY_ATTACHED`](./errors.md#renderer-three-object-already-attached) quand un autre handle détient l'objet. |
 | `detach()` | Retire l'objet et son groupe de la scène sans libérer l'objet, et arrête de le poser. La transformation locale de l'objet reste telle quelle. |
+| `dispose()` | Détache l'objet, puis libère ses géométries, matériaux et textures de matériau qu'aucun autre objet attaché n'utilise. Un deuxième appel ne fait rien. |
 | `object` | L'objet attaché lui-même (type `T`), pas son groupe, ou `null`. |
 
 ## ThreeRendererService
@@ -43,6 +45,7 @@ Le service fourni sous `renderer:three`. Lisez-le avec `useService("renderer:thr
 | `name` | `"renderer:three"`. |
 | `scene` | La `Scene` three.js, dès l'installation du plugin. |
 | `bind(entity, pose?)` | Lie une entité à un objet et renvoie un `ThreeActorHandle`. `useThree()` l'appelle pour l'acteur courant ; appelez-le vous-même depuis un système qui a un identifiant d'entité et pas d'acteur. |
+| `resources` | Les compteurs d'usage des géométries, matériaux et textures de matériau des objets attachés : `retain(root)` et `release(root, dispose)`. Une ressource est libérée quand son dernier utilisateur la relâche avec `dispose` à vrai ; une ressource jamais retenue n'est pas touchée. |
 | `getLayerElement(name)` | Le canvas de la couche. Lève [`RENDERER_THREE:NOT_MOUNTED`](./errors.md#renderer-three-not-mounted) avant le montage, et `RENDERER:UNKNOWN_LAYER` pour un autre nom. |
 
 Le service implémente aussi le contrat de surface de l'hôte de rendu (`mount`, `unmount`, `resize`, `renderViews`).

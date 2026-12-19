@@ -105,6 +105,6 @@ The slab is drawn 0.5 below the entity in the space of the actor: it moves, turn
 
 - `attach(object)` puts the object in a group and adds the group to the scene, so `object.parent` is that group, not the scene. Attaching another object to the same handle removes the first one.
 - `detach()` removes the object and its group from the scene. It neither disposes the object nor changes its local transform, so you can attach it again.
-- Destroying the actor detaches its object the same way.
+- Destroying the actor detaches its object and disposes its geometries, materials and material textures, once no other attached object uses them. `useThree({ dispose: false })` only detaches. `dispose()` does the same at any time.
 - One object belongs to one actor. Attaching it to a second actor throws [`RENDERER_THREE:OBJECT_ALREADY_ATTACHED`](../api/errors.md#renderer-three-object-already-attached); detach it from the first one before.
 - `useThree()` works only while an actor is being set up. Anywhere else it throws `CORE:OUTSIDE_ACTOR_CONTEXT` naming `useThree`.
