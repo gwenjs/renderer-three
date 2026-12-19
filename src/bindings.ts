@@ -27,7 +27,7 @@ export interface Bindings {
   ): ThreeActorHandle<T>;
   /** Write the pose of every attached object. */
   write(): void;
-  /** Detach every attached object, dispose its resources and release its ref. */
+  /** Detach every attached object, drop its use counts and release its ref. The caller disposes. */
   clear(): void;
 }
 
@@ -170,7 +170,7 @@ export function createBindings(
     },
     clear() {
       for (const { binding } of owners.values()) {
-        drop(binding, true);
+        drop(binding);
         release(binding);
       }
     },
