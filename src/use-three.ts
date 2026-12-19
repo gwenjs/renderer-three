@@ -1,7 +1,7 @@
 import { onCleanup } from "#gwen/core";
 import { useEntityId } from "#gwen/actor";
 import { useService } from "#gwen/system";
-import { GwenContextError, GwenContextErrorCodes } from "@gwenjs/kit";
+import { GwenContextError, GwenContextErrorCodes, getCurrentScope } from "@gwenjs/kit";
 import type { EntityId } from "@gwenjs/schema";
 import type { Object3D } from "three";
 import type { ThreeActorHandle, ThreeActorOptions } from "./types.js";
@@ -30,6 +30,13 @@ export function useThree<T extends Object3D = Object3D>(
 ): ThreeActorHandle<T> {
   const entity = currentEntity();
   const handle = useService("renderer:three").bind<T>(entity, options.pose);
+  if (typeof __GWEN_SCENE_KEEPALIVE__ !== "undefined" ? __GWEN_SCENE_KEEPALIVE__ : true) {
+    // Core dormancy alone still draws a sleeping `keepAlive` scene: hide the group that holds the object.
+    getCurrentScope()?.onStateChange((state) => {
+      const group = handle.object?.parent;
+      if (group) group.visible = state !== "asleep";
+    });
+  }
   onCleanup(() => (options.dispose === false ? handle.detach() : handle.dispose()));
   return handle;
 }
