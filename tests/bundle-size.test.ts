@@ -14,6 +14,12 @@ interface Measure {
   jsBrotli: number;
 }
 
+/** A build of `scripts/measure-bundle.mjs`: its raw size and the text of its .js files. */
+interface Built {
+  raw: number;
+  text: string;
+}
+
 /** The same rule as gwen `scripts/check-wasm-size.mjs`: baseline plus the larger of 5 % and 2048 B. */
 function allowedBudget(baseline: number): number {
   return baseline + Math.max(Math.ceil(baseline * TOLERANCE), TOLERANCE_MIN_BYTES);
@@ -50,6 +56,44 @@ async function loadMeasure(exportName: string): Promise<() => Promise<Measure>> 
     return { jsGzip: numberAt(result, "jsGzip"), jsBrotli: numberAt(result, "jsBrotli") };
   };
 }
+
+/** A function of `scripts/measure-bundle.mjs` that returns a build with its text. */
+async function loadBuild(
+  exportName: string,
+): Promise<(define?: Record<string, string>) => Promise<Built>> {
+  const mod: unknown = await import(
+    pathToFileURL(path.join(root, "scripts/measure-bundle.mjs")).href
+  );
+  const found: unknown = Reflect.get(Object(mod), exportName);
+  expect(typeof found, `${exportName} is exported by scripts/measure-bundle.mjs`).toBe("function");
+  return async (define) => {
+    const result: unknown = typeof found === "function" ? await found(define) : undefined;
+    const text = isRecord(result) ? result.text : undefined;
+    return { raw: numberAt(result, "raw"), text: typeof text === "string" ? text : "" };
+  };
+}
+
+describe("what useThreeObject and the sleep code cost", () => {
+  it("an app or a library without the useThreeObject import holds none of it", async () => {
+    const app = await (await loadBuild("measureThreeApp"))();
+    const library = await (await loadBuild("measureLibrary"))();
+    const withObject = await (await loadBuild("measureObjectLibrary"))();
+    process.stdout.write(`OBJECT_RAW ${withObject.raw - library.raw}\n`);
+    expect(app.text).not.toContain("useThreeObject");
+    expect(library.text).not.toContain("useThreeObject");
+    // The control: the name its context error carries survives minification.
+    expect(withObject.text).toContain("useThreeObject");
+  });
+
+  it("with sceneKeepAlive off, no sleep code is left", async () => {
+    const build = await loadBuild("measureObjectLibrary");
+    const on = await build();
+    const off = await build({ __GWEN_SCENE_KEEPALIVE__: "false" });
+    process.stdout.write(`SLEEP_RAW ${on.raw - off.raw}\n`);
+    expect(on.text).toContain("onStateChange");
+    expect(off.text).not.toContain("onStateChange");
+  });
+});
 
 describe("bundle budget", () => {
   it("the production bundle gzip and brotli are within bundle-budget.json", async () => {
