@@ -22,3 +22,6 @@ docs/.vitepress/cache
 
 # gwen plugin output in a fixture app
 .gwen/
+
+# Playwright output
+test-results/
