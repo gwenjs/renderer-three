@@ -3,12 +3,13 @@
 import { defineActor, definePrefab, useActor, useTransform3D } from "#gwen/actor";
 import { onUpdate } from "#gwen/system";
 import { defineScene, onEnter } from "#gwen/scene";
-import { BoxGeometry, Light, Mesh, MeshBasicMaterial } from "three";
+import { BoxGeometry, Light, Mesh, MeshBasicMaterial, PointLight } from "three";
 import type { Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
-import { useThree } from "../src/index.js";
+import { useThree, useThreeObject } from "../src/index.js";
 import { probeRenders } from "./support/actors.js";
 import { closeSessions, MAIN_CAMERA, navigate, openSession, startOn } from "./support/host.js";
+import { disposals } from "./support/scene.js";
 
 afterEach(closeSessions);
 
@@ -69,5 +70,60 @@ describe("a sleeping keepAlive scene", () => {
     expect(drawn().size).toBe(2);
     await navigate(session, (scenes) => scenes.push("Dungeon"));
     expect(drawn().size).toBe(0);
+  });
+
+  it("draws 0 of its objects and actors, draws them again after back(), disposes none", async () => {
+    const { session, drawn } = await openDrawing();
+    const gone = disposals();
+    const watched = (): Mesh =>
+      new Mesh(gone.watch(new BoxGeometry()), gone.watch(new MeshBasicMaterial()));
+    const objects = [new PointLight(), watched()];
+    const actors = [watched(), watched()];
+    const World = world(actors, () => objects.forEach((object) => useThreeObject(object)));
+    await startOn(
+      session,
+      World,
+      defineScene("Dungeon", () => {}),
+    );
+    const counted = () => ({
+      objects: objects.filter((object) => drawn().has(object)).length,
+      actors: actors.filter((object) => drawn().has(object)).length,
+      disposed: gone.count,
+    });
+    expect(counted()).toEqual({ objects: 2, actors: 2, disposed: 0 });
+    await navigate(session, (scenes) => scenes.push("Dungeon"));
+    await session.handle.advance(2, 1 / 60);
+    expect(counted()).toEqual({ objects: 0, actors: 0, disposed: 0 });
+    await navigate(session, (scenes) => scenes.back());
+    expect(counted()).toEqual({ objects: 2, actors: 2, disposed: 0 });
+  });
+});
+
+describe("a scene under a modal overlay", () => {
+  it("keeps rendering and drawing its objects while its actor updates stop", async () => {
+    const { session, drawn } = await openDrawing();
+    const [statue, box] = [crate(), crate()];
+    const Play = defineScene("Play", () => {
+      const actors = useActor(Ticker);
+      useThreeObject(statue);
+      onEnter(() => {
+        actors.spawn({ object: box });
+      });
+    });
+    await startOn(
+      session,
+      Play,
+      defineScene("Pause", () => {}, { overlay: "modal" }),
+    );
+    await navigate(session, (scenes) => scenes.push("Pause"));
+    const [renders, updates] = [session.stub.named("render").length, ticks.count];
+    await session.handle.advance(5, 1 / 60);
+    expect({
+      renders: session.stub.named("render").length - renders,
+      updates: ticks.count - updates,
+      drawn: [drawn().has(statue), drawn().has(box)],
+    }).toEqual({ renders: 5, updates: 0, drawn: [true, true] });
+    await navigate(session, (scenes) => scenes.back());
+    expect(ticks.count).toBeGreaterThan(updates);
   });
 });
