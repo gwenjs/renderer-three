@@ -65,8 +65,11 @@ export interface Session {
 
 const open: Session[] = [];
 
-/** One real engine on a real render host and screen plugin, the stub as the only fake. */
-export async function openSession(host = true, physicsHz = 60): Promise<Session> {
+/**
+ * One real engine on a real render host and screen plugin, the stub as the only fake.
+ * `scenes` installs the scene runtime, so a test enters scenes with `startScenes`.
+ */
+export async function openSession(host = true, physicsHz = 60, scenes = false): Promise<Session> {
   const warnings: string[] = [];
   const provider: IGwenLogProvider = {
     handle(entry: GwenLogEntry) {
@@ -78,6 +81,7 @@ export async function openSession(host = true, physicsHz = 60): Promise<Session>
     maxEntities: 64,
     physicsHz,
     logger: { providers: [provider], minLevel: "warn" },
+    ...(scenes ? ({ scenes: true } as const) : {}),
   });
   const container = document.createElement("div");
   document.body.appendChild(container);
