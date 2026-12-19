@@ -49,7 +49,7 @@ async function loadMeasure(exportName: string): Promise<() => Promise<Measure>> 
   const file = path.join(root, "scripts/measure-bundle.mjs");
   expect(existsSync(file), "scripts/measure-bundle.mjs exists").toBe(true);
   const mod: unknown = await import(pathToFileURL(file).href);
-  const found: unknown = Reflect.get(Object(mod), exportName);
+  const found = isRecord(mod) ? mod[exportName] : undefined;
   expect(typeof found, `${exportName} is exported by scripts/measure-bundle.mjs`).toBe("function");
   return async () => {
     const result: unknown = typeof found === "function" ? await found() : undefined;
@@ -64,7 +64,7 @@ async function loadBuild(
   const mod: unknown = await import(
     pathToFileURL(path.join(root, "scripts/measure-bundle.mjs")).href
   );
-  const found: unknown = Reflect.get(Object(mod), exportName);
+  const found = isRecord(mod) ? mod[exportName] : undefined;
   expect(typeof found, `${exportName} is exported by scripts/measure-bundle.mjs`).toBe("function");
   return async (define) => {
     const result: unknown = typeof found === "function" ? await found(define) : undefined;
