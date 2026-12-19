@@ -51,6 +51,21 @@ export interface ThreeRendererService extends SurfaceRendererService {
   readonly resources: ResourceCounts;
 }
 
+/** Options of {@link useThreeObject}. */
+export interface ThreeObjectOptions {
+  /** Default `true`: at scope end, dispose the geometries, materials and textures nobody else uses. */
+  dispose?: boolean;
+}
+
+/** Handle returned by {@link useThreeObject}. */
+export interface ThreeObjectHandle<T extends Object3D = Object3D> {
+  readonly object: T;
+  /** Take the object out of the scene. Nothing is disposed. */
+  remove(): void;
+  /** Take the object out of the scene and dispose the resources nobody else uses. */
+  dispose(): void;
+}
+
 /** Declaration merged into `GwenProvides` by `augment.ts`. */
 export interface ThreeRendererProvides {
   "renderer:three": ThreeRendererService;

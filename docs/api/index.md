@@ -18,7 +18,27 @@ A surface renderer owns one world layer: `layers` with two world layers rejects 
 
 `useThree<T extends Object3D = Object3D>(options?: ThreeActorOptions<T>): ThreeActorHandle<T>`
 
-Binds the actor being set up to one three.js object. `T` is the type of that object (default `Object3D`): `useThree<Mesh>()` types `handle.object` and the `pose` callback as a `Mesh`. Call it synchronously in a `defineActor` factory. It tracks the pose of the entity. When the actor is destroyed, it detaches the object and disposes its geometries, materials and material textures that no other attached object uses; with `dispose: false` it only detaches. Outside an actor it throws `CORE:OUTSIDE_ACTOR_CONTEXT` naming `useThree`; with no `ThreeRendererPlugin` installed it throws `CORE:PLUGIN_NOT_FOUND` naming `renderer:three`.
+Binds the actor being set up to one three.js object. `T` is the type of that object (default `Object3D`): `useThree<Mesh>()` types `handle.object` and the `pose` callback as a `Mesh`. Call it synchronously in a `defineActor` factory. It tracks the pose of the entity. When the actor is destroyed, it detaches the object and disposes its geometries, materials and material textures that no other attached object uses; with `dispose: false` it only detaches. While its `keepAlive` scene sleeps, the group of the object is hidden. Outside an actor it throws `CORE:OUTSIDE_ACTOR_CONTEXT` naming `useThree`; with no `ThreeRendererPlugin` installed it throws `CORE:PLUGIN_NOT_FOUND` naming `renderer:three`.
+
+## useThreeObject
+
+`useThreeObject<T extends Object3D>(object: T, options?: ThreeObjectOptions): ThreeObjectHandle<T>`
+
+Puts one object that is not an actor (a light, a static mesh) in the scene for the life of the calling scope: a scene factory, `onEnter`, an actor or a system. When that scope ends the object leaves the scene and its geometries, materials and material textures that nobody else uses are disposed. While a `keepAlive` scene sleeps, its objects are out of the scene and are not disposed; they come back when the scene is entered again. Outside a scope it throws `CORE:OUTSIDE_CLEANUP_CONTEXT` naming `useThreeObject`, before the object is added. Opt-in: a game that does not import it carries none of it.
+
+## ThreeObjectOptions
+
+| Member | Type | Meaning |
+|---|---|---|
+| `dispose` | `boolean` | Default `true`: at scope end, dispose the resources nobody else uses. `false`: the object only leaves the scene. |
+
+## ThreeObjectHandle
+
+| Member | Behaviour |
+|---|---|
+| `object` | The object given to `useThreeObject` (type `T`). |
+| `remove()` | Takes the object out of the scene. Nothing is disposed, then or at scope end. |
+| `dispose()` | Takes the object out of the scene and disposes the resources nobody else uses. A second call, or `remove()` after it, does nothing. |
 
 ## ThreeActorOptions
 
@@ -97,4 +117,4 @@ The class of every error of the plugin. Its `docsUrl` points at the anchor of it
 
 ## Module
 
-`@gwenjs/renderer-three/module` adds `ThreeRendererPlugin` to the app, reads the `rendererThree` key of `gwen.config.ts`, and auto-imports `useThree`.
+`@gwenjs/renderer-three/module` adds `ThreeRendererPlugin` to the app, reads the `rendererThree` key of `gwen.config.ts`, and auto-imports `useThree` and `useThreeObject`.
