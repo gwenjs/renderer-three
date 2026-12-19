@@ -65,7 +65,7 @@ const MoverActor = defineActor(
 const QUARTER = Math.SQRT1_2;
 
 /** An actor with a 3D node (`useTransform3D`) bound to one three.js object. */
-const Mover3DActor = defineActor(
+export const Mover3DActor = defineActor(
   "RendererThreeMover3D",
   definePrefab([]),
   (props: Mover3DProps): Mover3D => {
