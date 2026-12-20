@@ -4,14 +4,14 @@
 gwen add renderer-three
 ```
 
-Add the module to `gwen.config.ts`. The options are optional.
+Add the module to `gwen.config.ts`: import it from `@gwenjs/renderer-three/module` and call it in `modules`. The options are the argument of the call, and are optional.
 
 ```ts
 import { defineConfig } from "@gwenjs/app";
+import rendererThree from "@gwenjs/renderer-three/module";
 
 export default defineConfig({
-  modules: ["@gwenjs/renderer-three"],
-  rendererThree: { antialias: true, clearColor: 0x101820 },
+  modules: [rendererThree({ antialias: true, clearColor: 0x101820 })],
 });
 ```
 
