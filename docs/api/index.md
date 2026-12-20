@@ -93,7 +93,7 @@ export function sceneOf(engine: GwenEngine) {
 
 ## ThreeRendererModuleOptions
 
-The serialisable subset of the options: `layer`, `order`, `antialias` and `clearColor`. It types the `rendererThree` key of `gwen.config.ts`.
+The serialisable subset of the options: `layer`, `order`, `antialias` and `clearColor`. It types the argument of `rendererThree({ ... })` in `modules` of `gwen.config.ts`.
 
 ## ThreeRendererProvides
 
@@ -117,4 +117,4 @@ The class of every error of the plugin. Its `docsUrl` points at the anchor of it
 
 ## Module
 
-`@gwenjs/renderer-three/module` adds `ThreeRendererPlugin` to the app, reads the `rendererThree` key of `gwen.config.ts`, and auto-imports `useThree` and `useThreeObject`.
+`@gwenjs/renderer-three/module` exports the module as `default`. `rendererThree({ ... })` in `modules` of `gwen.config.ts` adds `ThreeRendererPlugin` to the app with those options, and auto-imports `useThree` and `useThreeObject`.
