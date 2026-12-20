@@ -1,11 +1,5 @@
-import {
-  defineActor,
-  definePrefab,
-  useActor,
-  useTransform,
-  useTransform3D,
-} from "@gwenjs/core/actor";
-import { onUpdate } from "@gwenjs/core/system";
+import { defineActor, definePrefab, useActor, useTransform, useTransform3D } from "#gwen/actor";
+import { onUpdate } from "#gwen/system";
 import type { EntityId } from "@gwenjs/schema";
 import type { Object3D } from "three";
 import { useThree } from "../../src/index.js";
@@ -71,7 +65,7 @@ const MoverActor = defineActor(
 const QUARTER = Math.SQRT1_2;
 
 /** An actor with a 3D node (`useTransform3D`) bound to one three.js object. */
-const Mover3DActor = defineActor(
+export const Mover3DActor = defineActor(
   "RendererThreeMover3D",
   definePrefab([]),
   (props: Mover3DProps): Mover3D => {

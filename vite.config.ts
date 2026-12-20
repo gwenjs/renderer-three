@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import dts from "vite-plugin-dts";
+import { engineEntryAliases } from "@gwenjs/vite";
 
 export default defineConfig({
   plugins: [
@@ -13,6 +14,7 @@ export default defineConfig({
       clearPureImport: false,
     }),
   ],
+  resolve: { alias: engineEntryAliases() },
   build: {
     lib: {
       entry: {

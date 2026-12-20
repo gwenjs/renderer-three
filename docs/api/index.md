@@ -16,23 +16,45 @@ A surface renderer owns one world layer: `layers` with two world layers rejects 
 
 ## useThree
 
-`useThree(options?: ThreeActorOptions): ThreeActorHandle`
+`useThree<T extends Object3D = Object3D>(options?: ThreeActorOptions<T>): ThreeActorHandle<T>`
 
-Binds the actor being set up to one three.js object. Call it synchronously in a `defineActor` factory. It tracks the pose of the entity, and detaches the object when the actor is destroyed. Outside an actor it throws `CORE:OUTSIDE_ACTOR_CONTEXT` naming `useThree`; with no `ThreeRendererPlugin` installed it throws `CORE:PLUGIN_NOT_FOUND` naming `renderer:three`.
+Binds the actor being set up to one three.js object. `T` is the type of that object (default `Object3D`): `useThree<Mesh>()` types `handle.object` and the `pose` callback as a `Mesh`. Call it synchronously in a `defineActor` factory. It tracks the pose of the entity. When the actor is destroyed, it detaches the object and disposes its geometries, materials and material textures that no other attached object uses; with `dispose: false` it only detaches. While its `keepAlive` scene sleeps, the group of the object is hidden. Outside an actor it throws `CORE:OUTSIDE_ACTOR_CONTEXT` naming `useThree`; with no `ThreeRendererPlugin` installed it throws `CORE:PLUGIN_NOT_FOUND` naming `renderer:three`.
+
+## useThreeObject
+
+`useThreeObject<T extends Object3D>(object: T, options?: ThreeObjectOptions): ThreeObjectHandle<T>`
+
+Puts one object that is not an actor (a light, a static mesh) in the scene for the life of the calling scope: a scene factory, `onEnter`, an actor or a system. When that scope ends the object leaves the scene and its geometries, materials and material textures that nobody else uses are disposed. While a `keepAlive` scene sleeps, its objects are out of the scene and are not disposed; they come back when the scene is entered again. Outside a scope it throws `CORE:OUTSIDE_CLEANUP_CONTEXT` naming `useThreeObject`, before the object is added. Opt-in: a game that does not import it carries none of it.
+
+## ThreeObjectOptions
+
+| Member | Type | Meaning |
+|---|---|---|
+| `dispose` | `boolean` | Default `true`: at scope end, dispose the resources nobody else uses. `false`: the object only leaves the scene. |
+
+## ThreeObjectHandle
+
+| Member | Behaviour |
+|---|---|
+| `object` | The object given to `useThreeObject` (type `T`). |
+| `remove()` | Takes the object out of the scene. Nothing is disposed, then or at scope end. |
+| `dispose()` | Takes the object out of the scene and disposes the resources nobody else uses. A second call, or `remove()` after it, does nothing. |
 
 ## ThreeActorOptions
 
 | Member | Type | Meaning |
 |---|---|---|
-| `pose` | `"transform3d" \| "transform2d" \| ((object: Object3D) => void)` | Where the pose of the object comes from. Default `"transform3d"`. See [poses](../guide/poses.md). |
+| `pose` | `"transform3d" \| "transform2d" \| ((anchor: Object3D, object: T) => void)` | Where the pose of the object comes from. Default `"transform3d"`. A function receives the group to pose and the object, and places the group. See [poses](../guide/poses.md). |
+| `dispose` | `boolean` | Default `true`: when the actor is destroyed, the resources of the object are disposed once no other attached object uses them. `false`: the object is only detached. |
 
 ## ThreeActorHandle
 
 | Member | Behaviour |
 |---|---|
-| `attach(object)` | Adds the object to the scene and starts posing it. Replaces the previous object of the handle. Throws [`RENDERER_THREE:OBJECT_ALREADY_ATTACHED`](./errors.md#renderer-three-object-already-attached) when another handle holds the object. |
-| `detach()` | Removes the object from the scene without disposing it, and stops posing it. |
-| `object` | The attached object, or `null`. |
+| `attach(object: T)` | Puts the object in a group of the scene and starts posing the group. The local transform of the object stays an offset from the pose. Replaces the previous object of the handle. Throws [`RENDERER_THREE:OBJECT_ALREADY_ATTACHED`](./errors.md#renderer-three-object-already-attached) when another handle holds the object. |
+| `detach()` | Removes the object and its group from the scene without disposing the object, and stops posing it. The local transform of the object is left as it is. |
+| `dispose()` | Detaches the object, then disposes its geometries, materials and material textures that no other attached object uses. A second call does nothing. |
+| `object` | The attached object itself (type `T`), not its group, or `null`. |
 
 ## ThreeRendererService
 
@@ -43,6 +65,7 @@ The service provided under `renderer:three`. Read it with `useService("renderer:
 | `name` | `"renderer:three"`. |
 | `scene` | The three.js `Scene`, from the moment the plugin is installed. |
 | `bind(entity, pose?)` | Binds an entity to one object and returns a `ThreeActorHandle`. `useThree()` calls it for the current actor; call it yourself from a system that has an entity id and no actor. |
+| `resources` | The use counts of the geometries, materials and material textures of the attached objects: `retain(root)` and `release(root, dispose)`. A resource is disposed when its last user releases it with `dispose` true; a resource that was never retained is left alone. |
 | `getLayerElement(name)` | The canvas of the layer. Throws [`RENDERER_THREE:NOT_MOUNTED`](./errors.md#renderer-three-not-mounted) before the mount, and `RENDERER:UNKNOWN_LAYER` for another name. |
 
 The service also implements the surface contract of the render host (`mount`, `unmount`, `resize`, `renderViews`).
@@ -70,7 +93,7 @@ export function sceneOf(engine: GwenEngine) {
 
 ## ThreeRendererModuleOptions
 
-The serialisable subset of the options: `layer`, `order`, `antialias` and `clearColor`. It types the `rendererThree` key of `gwen.config.ts`.
+The serialisable subset of the options: `layer`, `order`, `antialias` and `clearColor`. It types the argument of `rendererThree({ ... })` in `modules` of `gwen.config.ts`.
 
 ## ThreeRendererProvides
 
@@ -94,4 +117,4 @@ The class of every error of the plugin. Its `docsUrl` points at the anchor of it
 
 ## Module
 
-`@gwenjs/renderer-three/module` adds `ThreeRendererPlugin` to the app, reads the `rendererThree` key of `gwen.config.ts`, and auto-imports `useThree`.
+`@gwenjs/renderer-three/module` exports the module as `default`. `rendererThree({ ... })` in `modules` of `gwen.config.ts` adds `ThreeRendererPlugin` to the app with those options, and auto-imports `useThree` and `useThreeObject`.

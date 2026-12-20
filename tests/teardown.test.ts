@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
 import { BoxGeometry, DataTexture, Mesh, MeshBasicMaterial, Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
-import { installMover, spawnMover } from "./support/actors.js";
+import { useActor } from "#gwen/actor";
+import { defineScene, onEnter } from "#gwen/scene";
+import { startScenes } from "@gwenjs/core/testing";
+import { installMover, Mover3DActor, spawnMover } from "./support/actors.js";
 import { closeSessions, MAIN_CAMERA, openSession } from "./support/host.js";
+import { inScene } from "./support/scene.js";
 
 afterEach(closeSessions);
 
@@ -111,22 +115,71 @@ describe("teardown", () => {
     await engine.use(session.plugin());
     await installMover(session);
     const object = new Object3D();
-    const calls: Object3D[] = [];
+    let calls = 0;
     const { mover } = spawnMover(session, {
-      options: { pose: (target) => calls.push(target) },
+      options: {
+        pose: () => {
+          calls += 1;
+        },
+      },
       object,
     });
     const service = engine.inject("renderer:three");
     engine.inject("cameraManager").set("main", MAIN_CAMERA);
     await session.handle.advance(1, FRAME);
     expect(mover.three.object).toBe(object);
-    expect(calls).toEqual([object]);
+    expect(calls).toBe(1);
     service.unmount();
     expect(mover.three.object).toBeNull();
-    expect(service.scene.children).not.toContain(object);
+    expect(inScene(service.scene, object)).toBe(false);
     service.mount(session.container);
-    calls.length = 0;
+    calls = 0;
     await session.handle.advance(2, FRAME);
-    expect(calls).toEqual([]);
+    expect(calls).toBe(0);
+  });
+
+  it("stop disposes once a geometry that an attached object and an object added to the scene share", async () => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    await installMover(session);
+    const geometry = new BoxGeometry();
+    const disposed = { geometry: 0 };
+    geometry.addEventListener("dispose", () => (disposed.geometry += 1));
+    engine.inject("renderer:three").scene.add(new Mesh(geometry, new MeshBasicMaterial()));
+    spawnMover(session, { object: new Mesh(geometry, new MeshBasicMaterial()) });
+    await session.handle.advance(1, FRAME);
+    await session.handle.dispose();
+    expect(disposed).toEqual({ geometry: 1 });
+  });
+
+  it("stop after a scene made objects disposes each resource exactly once, on each of two engines", async () => {
+    const counts: { geometry: number; material: number }[] = [];
+    for (const name of ["first", "second"]) {
+      const session = await openSession(true, 60, true);
+      const { engine } = session.handle;
+      await engine.use(session.plugin());
+      await installMover(session);
+      const disposed = { geometry: 0, material: 0 };
+      counts.push(disposed);
+      const Hangar = defineScene(`Hangar-${name}`, () => {
+        const movers = useActor(Mover3DActor);
+        onEnter(() => {
+          const geometry = new BoxGeometry();
+          const material = new MeshBasicMaterial();
+          geometry.addEventListener("dispose", () => (disposed.geometry += 1));
+          material.addEventListener("dispose", () => (disposed.material += 1));
+          movers.spawn({ object: new Mesh(geometry, material) });
+          movers.spawn({ object: new Mesh(geometry, material) });
+        });
+      });
+      await startScenes(engine, (registry) => registry.register(Hangar), `Hangar-${name}`);
+      await session.handle.advance(1, FRAME);
+    }
+    await closeSessions();
+    expect(counts).toEqual([
+      { geometry: 1, material: 1 },
+      { geometry: 1, material: 1 },
+    ]);
   });
 });

@@ -1,10 +1,13 @@
-import { createRealEngine } from "@gwenjs/core/testing";
-import type { RealEngineHandle } from "@gwenjs/core/testing";
+import { useScenes } from "#gwen/scene";
+import type { SceneFactory } from "#gwen/scene";
+import { createRealEngine, startScenes } from "@gwenjs/core/testing";
+import type { RealEngineHandle, SceneManifestRegistry } from "@gwenjs/core/testing";
 import { RenderHostPlugin, ScreenPlugin } from "@gwenjs/renderer-core";
 import { MockSizeProvider } from "@gwenjs/renderer-core/testing";
 import type { MockSizeProviderHandle } from "@gwenjs/renderer-core/testing";
 import type { CameraState, GwenLogEntry, GwenPlugin, IGwenLogProvider } from "@gwenjs/schema";
 import type { Camera, Scene } from "three";
+import { expect } from "vitest";
 import { ThreeRendererPlugin } from "../../src/plugin.js";
 import type { RendererLike, ThreeRendererOptions } from "../../src/types.js";
 
@@ -65,8 +68,11 @@ export interface Session {
 
 const open: Session[] = [];
 
-/** One real engine on a real render host and screen plugin, the stub as the only fake. */
-export async function openSession(host = true, physicsHz = 60): Promise<Session> {
+/**
+ * One real engine on a real render host and screen plugin, the stub as the only fake.
+ * `scenes` installs the scene runtime, so a test enters scenes with `startScenes`.
+ */
+export async function openSession(host = true, physicsHz = 60, scenes = false): Promise<Session> {
   const warnings: string[] = [];
   const provider: IGwenLogProvider = {
     handle(entry: GwenLogEntry) {
@@ -78,6 +84,7 @@ export async function openSession(host = true, physicsHz = 60): Promise<Session>
     maxEntities: 64,
     physicsHz,
     logger: { providers: [provider], minLevel: "warn" },
+    ...(scenes ? ({ scenes: true } as const) : {}),
   });
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -117,4 +124,23 @@ export async function closeSessions(): Promise<void> {
     }
   }
   if (first !== undefined) throw first;
+}
+
+/** Register `scenes`, start the scene runtime on the first one, then run one frame. */
+export async function startOn(session: Session, ...scenes: SceneFactory[]): Promise<void> {
+  const register = (registry: SceneManifestRegistry): void => {
+    for (const scene of scenes) registry.register(scene);
+  };
+  await startScenes(session.handle.engine, register, scenes[0]?.sceneName);
+  await session.handle.advance(1, 1 / 60);
+}
+
+/** Run one navigation, check it went through, then run one frame. */
+export async function navigate(
+  session: Session,
+  move: (scenes: ReturnType<typeof useScenes>) => Promise<{ ok: boolean }>,
+): Promise<void> {
+  const result = await move(session.handle.engine.run(() => useScenes()));
+  expect(result.ok).toBe(true);
+  await session.handle.advance(1, 1 / 60);
 }
