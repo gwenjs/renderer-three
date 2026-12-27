@@ -18,7 +18,7 @@ import type { ThreeActorHandle, ThreeActorOptions } from "../src/index.js";
 import { probeRenders } from "./support/actors.js";
 import { closeSessions, MAIN_CAMERA, openSession, startOn } from "./support/host.js";
 import type { Session } from "./support/host.js";
-import { disposals, inScene, worldPose } from "./support/scene.js";
+import { disposals, worldPose } from "./support/scene.js";
 
 afterEach(closeSessions);
 
@@ -86,8 +86,8 @@ function spawnBare(session: Session, props: ShotProps) {
 }
 
 /** A game whose 3D history is already read: the next actor waits for the next fixed step. */
-async function openRunning(scenes = false, camera = true) {
-  const game = await openGame(60, scenes, camera);
+async function openRunning(scenes = false, camera = true, physicsHz = 60) {
+  const game = await openGame(physicsHz, scenes, camera);
   spawnBare(game.session, { object: new Object3D() });
   await game.session.handle.advance(3, STEP);
   return game;
@@ -247,7 +247,8 @@ describe("while an object waits for its first pose", () => {
     session.handle.engine.run(() => useActor(Shot).despawn(id));
     expect(await picture(object, STEP)).toBe(HIDDEN);
     expect(object.parent).toBeNull();
-    expect(inScene(session.handle.engine.inject("renderer:three").scene, object)).toBe(false);
+    // The group of the first actor of the game, and no empty group of the dead one.
+    expect(session.handle.engine.inject("renderer:three").scene.children).toHaveLength(1);
   });
 
   it("an entity destroyed under a handle of the service ends drawn as before, not hidden for ever", async () => {
@@ -277,6 +278,15 @@ describe("while an object waits for its first pose", () => {
     game.session.handle.engine.inject("cameraManager").set("main", MAIN_CAMERA);
     expect(await game.picture(object)).toBe(HIDDEN);
     expect(await game.picture(object, STEP)).toBe(PLACE);
+  });
+
+  it.skipIf(!__GWEN_DEV__)("the no active camera warning comes on the first picture", async () => {
+    const { session, picture } = await openGame(60, false, false);
+    await session.handle.advance(3, STEP);
+    const object = new Object3D();
+    inUpdate(session, () => spawn(session, { object }));
+    await picture(object, STEP);
+    expect(session.warnings).toEqual([expect.stringContaining("no active camera view")]);
   });
 
   it("two engines: each object waits for its own actor", async () => {
@@ -331,4 +341,74 @@ describe("a keepAlive scene that sleeps while an object waits", () => {
     await back();
     expect([await picture(object), await picture(object, STEP)]).toEqual([HIDDEN, PLACE]);
   });
+});
+
+describe("while the simulation is held, no pose can come", () => {
+  /** Pictures of 144 Hz: most of them run no fixed step, and that is not a hold. */
+  const SHORT = 1 / 144;
+  const ORIGIN = "0,0,0";
+
+  it.each([60, 0])(
+    "physicsHz %i, spawned in the onEnter of a modal: drawn as before while it is open, never at the origin after",
+    async (physicsHz) => {
+      const { session, picture } = await openRunning(true, true, physicsHz);
+      const { engine } = session.handle;
+      const object = new Object3D();
+      let shoot = (): void => {};
+      // The handle of the scene below: its actor outlives the modal.
+      const Play = defineScene("Play", () => {
+        const shots = useActor(Shot);
+        shoot = () => void shots.spawn({ object }, { at: [3, 2, 1] });
+      });
+      const Pause = defineScene("Pause", () => onEnter(() => shoot()), { overlay: "modal" });
+      await startOn(session, Play, Pause);
+      expect((await engine.run(() => useScenes()).push("Pause")).ok).toBe(true);
+      const open = [await picture(object, SHORT), await picture(object, STEP)];
+      expect(open).toEqual([ORIGIN, ORIGIN]);
+      expect((await engine.run(() => useScenes()).back()).ok).toBe(true);
+      const after: string[] = [];
+      for (let i = 0; i < 6; i += 1) after.push(await picture(object, SHORT));
+      expectNeverAway(after, PLACE);
+    },
+  );
+
+  it("a hold that starts while an object waits: drawn as before, then it waits again", async () => {
+    const { session, picture } = await openRunning();
+    const object = new Object3D();
+    spawn(session, { object });
+    expect(await picture(object)).toBe(HIDDEN);
+    const release = session.handle.engine.time.holdSimulation();
+    expect(await picture(object, STEP)).toBe(ORIGIN);
+    release();
+    expect([await picture(object), await picture(object, STEP)]).toEqual([HIDDEN, PLACE]);
+  });
+
+  it("a hold that starts and ends between two pictures changes nothing", async () => {
+    const { session, picture } = await openRunning();
+    const object = new Object3D();
+    spawn(session, { object });
+    session.handle.engine.time.holdSimulation()();
+    expect([await picture(object), await picture(object, STEP)]).toEqual([HIDDEN, PLACE]);
+  });
+
+  it.each([60, 0])(
+    "physicsHz %i, a hold released or taken and released in an update: no picture at the origin after it",
+    async (physicsHz) => {
+      const { session, picture } = await openRunning(false, true, physicsHz);
+      const { time } = session.handle.engine;
+      const object = new Object3D();
+      const release = time.holdSimulation();
+      spawn(session, { object });
+      expect(await picture(object, STEP)).toBe(ORIGIN);
+      // The pass that releases began held: it commits nothing, its picture has no pose.
+      inUpdate(session, release);
+      expect([await picture(object, STEP), await picture(object, STEP)]).toEqual([HIDDEN, PLACE]);
+      const other = new Object3D();
+      inUpdate(session, () => {
+        spawn(session, { object: other });
+        time.holdSimulation()();
+      });
+      expect([await picture(other, STEP), await picture(other, STEP)]).toEqual([HIDDEN, PLACE]);
+    },
+  );
 });
