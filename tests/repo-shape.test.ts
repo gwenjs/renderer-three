@@ -69,6 +69,7 @@ describe("repository shape", () => {
       "@gwenjs/app",
       "@gwenjs/core",
       "@gwenjs/kit",
+      "@gwenjs/physics3d",
       "@gwenjs/plugin-conformance",
       "@gwenjs/renderer-core",
       "@gwenjs/schema",

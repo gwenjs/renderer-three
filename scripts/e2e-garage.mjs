@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 /**
- * Build fixtures/app-3d-garage with the real gwen() plugin, then serve the production build on
- * http://127.0.0.1:4180. The Playwright config starts it as its web server. Run `pnpm build`
- * first: the app installs the built module, like a game that depends on the package.
+ * Build one fixture game with the real gwen() plugin, then serve the production build.
+ *
+ *   node scripts/e2e-garage.mjs [fixture] [port]   default: app-3d-garage 4180
+ *
+ * The Playwright config starts it as a web server. Run `pnpm build` first: the app installs the
+ * built module, like a game that depends on the package.
  */
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,8 +14,9 @@ import { gwen } from "@gwenjs/vite";
 import { build, preview } from "vite";
 
 const root = resolve(import.meta.dirname, "..");
-const appRoot = resolve(root, "fixtures/app-3d-garage");
-const out = mkdtempSync(join(tmpdir(), "renderer-three-garage-"));
+const [fixture = "app-3d-garage", port = "4180"] = process.argv.slice(2);
+const appRoot = resolve(root, "fixtures", fixture);
+const out = mkdtempSync(join(tmpdir(), "renderer-three-e2e-"));
 // The module is resolved from the app root like an installed package: link this package there.
 const link = join(appRoot, "node_modules/@gwenjs/renderer-three");
 try {
@@ -36,7 +40,7 @@ const server = await preview({
   root: appRoot,
   configFile: false,
   build: { outDir: out },
-  preview: { host: "127.0.0.1", port: 4180, strictPort: true },
+  preview: { host: "127.0.0.1", port: Number(port), strictPort: true },
 });
 server.printUrls();
 const stop = () => {

@@ -14,13 +14,19 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   use: { baseURL: "http://127.0.0.1:4180", trace: "retain-on-failure" },
-  webServer: {
-    command: "node scripts/e2e-garage.mjs",
+  // The garage on the base URL, then the range at each `physicsHz`.
+  webServer: [
+    { fixture: "app-3d-garage", port: 4180, physicsHz: "60" },
+    { fixture: "app-3d-range", port: 4181, physicsHz: "60" },
+    { fixture: "app-3d-range", port: 4182, physicsHz: "0" },
+  ].map(({ fixture, port, physicsHz }) => ({
+    command: `node scripts/e2e-garage.mjs ${fixture} ${port}`,
     cwd: root,
-    url: "http://127.0.0.1:4180/",
+    env: { PHYSICS_HZ: physicsHz },
+    url: `http://127.0.0.1:${port}/`,
     timeout: 120_000,
     reuseExistingServer: false,
-  },
+  })),
   projects: [
     {
       name: "chromium",
