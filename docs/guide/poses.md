@@ -77,9 +77,17 @@ When `physicsHz` is above 0, both transform poses are interpolated at `engine.fr
 
 The pose that a fixed step stores does not include the writes of the `engine:update` of that same step. Those writes are published on the next step, so an object can show a pose one step late. This is the one-step lag of the core; see the interpolation section of the engine essentials in the GWEN docs.
 
+## When a new object is first drawn
+
+A new actor has a place at once, but its pose is stored by the next fixed step (the next frame when `physicsHz` is 0). Until this first pose the renderer keeps the group of the object out of the scene: the object is not drawn, then it is drawn at the place of its actor. A new object is never drawn at the origin while it waits. An actor made in the `onEnter` of the first scene is drawn from the first picture.
+
+- The renderer never writes `visible` on your object. An object you hid with `visible = false` stays hidden when its pose comes.
+- While the simulation is held (`holdSimulation`), no pose is stored: an actor spawned then is drawn when the simulation goes on.
+- A function pose does not wait: the object is drawn from the first picture, where the function puts it.
+
 ## An actor with no node stays still
 
-If the entity has no node of the kind the pose reads, the read is false and the renderer leaves the object where it is. No error is thrown and nothing is logged. When an object does not move, check that the actor calls `useTransform3D()` for `"transform3d"`, or `useTransform()` for `"transform2d"`.
+If the entity has no node of the kind the pose reads, no pose will ever come. The renderer does not wait: the object is drawn from the first picture, and it stays where it is. No error is thrown and nothing is logged. When an object does not move, check that the actor calls `useTransform3D()` for `"transform3d"`, or `useTransform()` for `"transform2d"`.
 
 ## Units and parents
 
@@ -103,7 +111,7 @@ The slab is drawn 0.5 below the entity in the space of the actor: it moves, turn
 
 ## Attach, detach and one object per actor
 
-- `attach(object)` puts the object in a group and adds the group to the scene, so `object.parent` is that group, not the scene. Attaching another object to the same handle removes the first one.
+- `attach(object)` puts the object in a group and adds the group to the scene, so `object.parent` is that group, not the scene. The group is out of the scene while it waits for its first pose. Attaching another object to the same handle removes the first one.
 - `detach()` removes the object and its group from the scene. It neither disposes the object nor changes its local transform, so you can attach it again.
 - Destroying the actor detaches its object and disposes its geometries, materials and material textures, once no other attached object uses them. `useThree({ dispose: false })` only detaches. `dispose()` does the same at any time.
 - One object belongs to one actor. Attaching it to a second actor throws [`RENDERER_THREE:OBJECT_ALREADY_ATTACHED`](../api/errors.md#renderer-three-object-already-attached); detach it from the first one before.
