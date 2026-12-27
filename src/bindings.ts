@@ -27,6 +27,8 @@ export interface Bindings {
   ): ThreeActorHandle<T>;
   /** Write the pose of every attached object. */
   write(): void;
+  /** Put the holders that wait for a pose back in the scene, so a walk of the scene finds them. */
+  showAll(): void;
   /** Detach every attached object, drop its use counts and release its ref. The caller disposes. */
   clear(): void;
 }
@@ -56,6 +58,8 @@ interface Binding<T extends Object3D = Object3D> {
 interface Owner {
   readonly binding: Binding;
   readonly holder: Group;
+  /** True from the first pose written on `holder`. */
+  placed: boolean;
 }
 
 export function createBindings(
@@ -102,6 +106,18 @@ export function createBindings(
     counts.release(object, dispose);
   };
 
+  // Out of the scene, not `visible = false`: `useThree` writes `visible` when a scene sleeps or
+  // wakes, and a pose can come in the sleep.
+  const show = (holder: Group, shown: boolean): void => {
+    if (shown === (holder.parent !== null)) return;
+    if (shown) scene.add(holder);
+    else scene.remove(holder);
+  };
+  const place = (owner: Owner): void => {
+    owner.placed = true;
+    show(owner.holder, true);
+  };
+
   return {
     bind<T extends Object3D>(entity: EntityId, pose: ThreeActorOptions<T>["pose"] = "transform3d") {
       const binding: Binding<T> = {
@@ -129,7 +145,7 @@ export function createBindings(
           holder.add(object);
           scene.add(holder);
           counts.retain(object);
-          owners.set(object, { binding, holder });
+          owners.set(object, { binding, holder, placed: false });
           binding.attached = { object, holder };
         },
         detach() {
@@ -146,27 +162,35 @@ export function createBindings(
       };
     },
     write() {
-      for (const [
-        object,
-        {
-          binding: { pose, ref2d, ref3d },
-          holder,
-        },
-      ] of owners) {
+      for (const [object, owner] of owners) {
+        const { holder } = owner;
+        const { entity, pose, ref2d, ref3d } = owner.binding;
         if (typeof pose === "function") {
           pose(holder, object);
         } else if (pose === "transform2d" && ref2d !== undefined) {
-          if (!readers.transform2d.read(ref2d, sample)) continue;
+          if (!readers.transform2d.read(ref2d, sample)) {
+            // `has` tells "not yet" (a node, no pose committed) from "never" (no node): drawn, not placed.
+            if (!owner.placed) show(holder, !readers.transform2d.has(entity));
+            continue;
+          }
           holder.position.set(sample.x, sample.y, 0);
           holder.rotation.set(0, 0, sample.rotation);
           holder.scale.set(sample.scaleX, sample.scaleY, 1);
+          if (!owner.placed) place(owner);
         } else if (pose === "transform3d" && ref3d !== undefined) {
-          if (!readers.transform3d.read(ref3d, sample3d)) continue;
+          if (!readers.transform3d.read(ref3d, sample3d)) {
+            if (!owner.placed) show(holder, !readers.transform3d.has(entity));
+            continue;
+          }
           holder.position.set(sample3d.x, sample3d.y, sample3d.z);
           holder.quaternion.set(sample3d.qx, sample3d.qy, sample3d.qz, sample3d.qw);
           holder.scale.set(sample3d.scaleX, sample3d.scaleY, sample3d.scaleZ);
+          if (!owner.placed) place(owner);
         }
       }
+    },
+    showAll() {
+      for (const { holder } of owners.values()) show(holder, true);
     },
     clear() {
       for (const { binding } of owners.values()) {

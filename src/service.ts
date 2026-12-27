@@ -76,6 +76,7 @@ export function createThreeService(
     },
     unmount() {
       if (canvas === undefined) return;
+      bindings.showAll();
       disposeSceneResources(scene);
       bindings.clear();
       gpu?.dispose();
