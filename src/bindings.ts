@@ -1,5 +1,6 @@
 import type {
   EntityId,
+  GwenEngineTime,
   TransformReader2D,
   TransformReader3D,
   TransformRef2D,
@@ -13,8 +14,9 @@ import type { ResourceCounts } from "./dispose.js";
 import { GwenRendererThreeError, RendererThreeErrorCodes } from "./errors.js";
 import type { ThreeActorHandle, ThreeActorOptions } from "./types.js";
 
-/** The pose readers of one engine. */
+/** The pose readers of one engine, and its clock: no pose is committed while the simulation is paused. */
 export interface PoseReaders {
+  readonly time: Pick<GwenEngineTime, "simulationPaused">;
   readonly transform2d: TransformReader2D;
   readonly transform3d: TransformReader3D;
 }
@@ -113,6 +115,13 @@ export function createBindings(
     if (shown) scene.add(holder);
     else scene.remove(holder);
   };
+  /**
+   * `read` is false. The object waits when its pose will come: `has` is false for an entity with no
+   * node. In a hold the wait has no end in sight, so the object is drawn, not placed.
+   */
+  const wait = (owner: Owner, reader: TransformReader2D | TransformReader3D): void => {
+    show(owner.holder, readers.time.simulationPaused || !reader.has(owner.binding.entity));
+  };
   const place = (owner: Owner): void => {
     owner.placed = true;
     show(owner.holder, true);
@@ -164,13 +173,12 @@ export function createBindings(
     write() {
       for (const [object, owner] of owners) {
         const { holder } = owner;
-        const { entity, pose, ref2d, ref3d } = owner.binding;
+        const { pose, ref2d, ref3d } = owner.binding;
         if (typeof pose === "function") {
           pose(holder, object);
         } else if (pose === "transform2d" && ref2d !== undefined) {
           if (!readers.transform2d.read(ref2d, sample)) {
-            // `has` tells "not yet" (a node, no pose committed) from "never" (no node): drawn, not placed.
-            if (!owner.placed) show(holder, !readers.transform2d.has(entity));
+            if (!owner.placed) wait(owner, readers.transform2d);
             continue;
           }
           holder.position.set(sample.x, sample.y, 0);
@@ -179,7 +187,7 @@ export function createBindings(
           if (!owner.placed) place(owner);
         } else if (pose === "transform3d" && ref3d !== undefined) {
           if (!readers.transform3d.read(ref3d, sample3d)) {
-            if (!owner.placed) show(holder, !readers.transform3d.has(entity));
+            if (!owner.placed) wait(owner, readers.transform3d);
             continue;
           }
           holder.position.set(sample3d.x, sample3d.y, sample3d.z);
