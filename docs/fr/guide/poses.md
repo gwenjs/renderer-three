@@ -77,9 +77,17 @@ Quand `physicsHz` est supérieur à 0, les deux poses de transformation sont int
 
 La pose qu'un pas fixe enregistre n'inclut pas les écritures de l'`engine:update` de ce même pas. Ces écritures sont publiées au pas suivant : un objet peut donc montrer une pose en retard d'un pas. C'est le décalage d'un pas du cœur ; voir la section sur l'interpolation des essentiels du moteur dans les docs GWEN.
 
+## Quand un nouvel objet est dessiné pour la première fois
+
+Un nouvel acteur a une place tout de suite, mais sa pose est enregistrée par le pas fixe suivant (l'image suivante quand `physicsHz` vaut 0). Jusqu'à cette première pose, le renderer garde le groupe de l'objet hors de la scène : l'objet n'est pas dessiné, puis il est dessiné à la place de son acteur. Un nouvel objet n'est jamais dessiné à l'origine pendant qu'il attend. Un acteur créé dans le `onEnter` de la première scène est dessiné dès la première image.
+
+- Le renderer n'écrit jamais `visible` sur votre objet. Un objet que vous avez caché avec `visible = false` reste caché quand sa pose arrive.
+- Pendant que la simulation est retenue (`holdSimulation`), aucune pose n'est enregistrée : un acteur créé à ce moment est dessiné quand la simulation reprend.
+- Une pose en fonction n'attend pas : l'objet est dessiné dès la première image, là où la fonction le met.
+
 ## Un acteur sans nœud reste immobile
 
-Si l'entité n'a pas de nœud du type que la pose lit, la lecture est fausse et le renderer laisse l'objet là où il est. Aucune erreur n'est levée et rien n'est journalisé. Quand un objet ne bouge pas, vérifiez que l'acteur appelle `useTransform3D()` pour `"transform3d"`, ou `useTransform()` pour `"transform2d"`.
+Si l'entité n'a pas de nœud du type que la pose lit, aucune pose ne viendra jamais. Le renderer n'attend pas : l'objet est dessiné dès la première image, et il reste là où il est. Aucune erreur n'est levée et rien n'est journalisé. Quand un objet ne bouge pas, vérifiez que l'acteur appelle `useTransform3D()` pour `"transform3d"`, ou `useTransform()` pour `"transform2d"`.
 
 ## Unités et parents
 
@@ -103,7 +111,7 @@ La dalle est dessinée 0,5 sous l'entité dans l'espace de l'acteur : elle suit 
 
 ## Attacher, détacher et un objet par acteur
 
-- `attach(object)` place l'objet dans un groupe et ajoute ce groupe à la scène : `object.parent` est donc ce groupe, pas la scène. Attacher un autre objet au même handle retire le premier.
+- `attach(object)` place l'objet dans un groupe et ajoute ce groupe à la scène : `object.parent` est donc ce groupe, pas la scène. Le groupe est hors de la scène tant qu'il attend sa première pose. Attacher un autre objet au même handle retire le premier.
 - `detach()` retire l'objet et son groupe de la scène. Il ne libère pas l'objet et ne change pas sa transformation locale : vous pouvez le rattacher.
 - Détruire l'acteur détache son objet et libère ses géométries, matériaux et textures de matériau, dès qu'aucun autre objet attaché ne les utilise. `useThree({ dispose: false })` ne fait que détacher. `dispose()` fait la même chose à tout moment.
 - Un objet appartient à un seul acteur. Le rattacher à un deuxième acteur lève [`RENDERER_THREE:OBJECT_ALREADY_ATTACHED`](../api/errors.md#renderer-three-object-already-attached) ; détachez-le d'abord du premier.
