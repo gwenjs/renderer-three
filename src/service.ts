@@ -108,11 +108,13 @@ export function createThreeService(
     },
     renderViews(views: readonly RenderView[]) {
       if (canvas === undefined || gpu === undefined) return;
+      // Before the write, which takes an object that waits for its pose out of the scene.
+      const drawable = scene.children.length > 0;
       bindings.write();
       if (views.length === 0) {
         gpu.setScissor(0, 0, canvas.width, canvas.height);
         gpu.clear();
-        if (!warned && __GWEN_DEV__ && scene.children.length > 0) {
+        if (!warned && __GWEN_DEV__ && drawable) {
           warned = true;
           log.warn("The three.js renderer has objects to draw but no active camera view.");
         }
