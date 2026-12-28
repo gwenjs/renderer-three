@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const root = path.resolve(import.meta.dirname, "../..");
 
-/** The wall-clock gates. Not run by the CI: `pnpm bench`, on a quiet machine. */
+/** The wall-clock gates, `pnpm bench`: their limits compare measures of one run. */
 export default defineConfig({
   testDir: ".",
   outputDir: path.join(root, "test-results"),
@@ -19,5 +19,14 @@ export default defineConfig({
     timeout: 120_000,
     reuseExistingServer: false,
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    {
+      name: "chromium",
+      // No GPU on the CI runner: WebGL runs on SwiftShader, here as there.
+      use: {
+        ...devices["Desktop Chrome"],
+        launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
+      },
+    },
+  ],
 });

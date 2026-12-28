@@ -75,7 +75,8 @@ jobs:
             --out "$RUNNER_TEMP/stack" --satellite "$GITHUB_WORKSPACE" \
             --cmd "pnpm build" \
             --cmd "pnpm exec playwright install --with-deps chromium" \
-            --cmd "pnpm run test:e2e"
+            --cmd "pnpm run test:e2e" \
+            --cmd "pnpm run bench"
       - name: Upload Playwright results
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
