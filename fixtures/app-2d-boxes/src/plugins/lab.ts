@@ -20,6 +20,8 @@ export interface BoardLab {
   changeImage(id: number, image: number, change: Partial<ImageLook>): void;
   /** Loads a picture. Resolves with the code of the failure, or with nothing. */
   preload(url: string): Promise<string | undefined>;
+  /** The codes and the urls that came on `engine.errors`. */
+  errors(): readonly string[];
   /** Takes an actor out of a pool of the board, and gives it back. */
   take(props: PieceProps): Promise<number>;
   release(id: number): void;

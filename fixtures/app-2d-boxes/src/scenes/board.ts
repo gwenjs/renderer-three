@@ -51,6 +51,9 @@ export const Board = defineScene(
           () => undefined,
           (error: unknown) => (error instanceof GwenError ? error.code : String(error)),
         );
+    const errors: string[] = [];
+    lab.errors = () => errors;
+    engine.errors.on(({ code, context }) => errors.push(`${code} ${String(context?.url)}`));
     lab.take = (props) => made(() => pool.acquire(props));
     lab.retake = (props) => ids.push(pool.acquire(props)) - 1;
     lab.release = (id) => pool.release(idOf(id));
