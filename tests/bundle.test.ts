@@ -41,7 +41,7 @@ describe("a game that imports the package and lists no module", () => {
     ["@gwenjs/renderer-three", "{ useThree }"],
     ["@gwenjs/renderer-three/module", "rendererThree"],
     ["@gwenjs/renderer-three/three", "{ Mesh }"],
-    ["@gwenjs/renderer-three/visual", "{ useBox }"],
+    ["@gwenjs/renderer-three/visual", "{ preloadImage, useBox, useImage }"],
   ])(
     "an empty game that imports %s and does not use it is the empty game",
     async (entry, name) => {
@@ -52,6 +52,17 @@ describe("a game that imports the package and lists no module", () => {
     },
     60_000,
   );
+
+  it("a game that draws boxes alone holds no code of the pictures", async () => {
+    const drawing = (name: string) =>
+      gameCode(`import { ${name} } from "@gwenjs/renderer-three/visual";\nconsole.log(${name});\n`);
+    // The shader of the pictures, and the loader of renderer-core.
+    const marks = ["textureSize", "cannot be loaded"];
+    const [box, image] = [await drawing("useBox"), await drawing("useImage")];
+    expect(marks.map((mark) => [image.includes(mark), box.includes(mark)])).toEqual(
+      marks.map(() => [true, false]),
+    );
+  }, 60_000);
 
   it("a game that uses useThree holds its code", async () => {
     const used = `import { useThree } from "@gwenjs/renderer-three";\nconsole.log(useThree);\n`;

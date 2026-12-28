@@ -1,8 +1,8 @@
 import { defineActor, defineActorPool, onReset, useTransform } from "#gwen/actor";
-import { useBox } from "@gwenjs/renderer-three/visual";
+import { useBox, useImage } from "@gwenjs/renderer-three/visual";
 import type { PieceProps } from "../plugins/lab.js";
 
-/** An actor that draws the boxes it is given. */
+/** An actor that draws the boxes, then the pictures it is given. */
 export const Piece = defineActor("Piece", (props: PieceProps) => {
   const transform = props.at === null ? undefined : useTransform();
   const place = ({ at, turn = 0, scale = [1, 1] }: PieceProps): void => {
@@ -13,6 +13,9 @@ export const Piece = defineActor("Piece", (props: PieceProps) => {
   };
   place(props);
   onReset(place);
-  return { looks: props.looks.map((look) => useBox(look)) };
+  return {
+    looks: props.looks.map((look) => useBox(look)),
+    images: (props.images ?? []).map((look) => useImage(look)),
+  };
 });
 export const PiecePool = defineActorPool(Piece, { size: 1 });

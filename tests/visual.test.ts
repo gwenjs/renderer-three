@@ -1,18 +1,19 @@
 // @vitest-environment happy-dom
-/** Where `useBox` can be called (#28). The drawing is in `tests/e2e/boxes.pw.ts`. */
+/** Where the looks can be called, and what they refuse (#28). `tests/e2e` reads the drawing. */
 import { defineActor, useActor } from "#gwen/actor";
 import { getCurrentScope } from "@gwenjs/kit";
 import type { IGwenScope } from "@gwenjs/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Mesh } from "../src/three.js";
 import type { Scene } from "../src/three.js";
-import { useBox } from "../src/visual.js";
-import type { BoxLook, HexColor } from "../src/visual.js";
+import { preloadImage, useBox, useImage } from "../src/visual.js";
+import type { AssetRef, BoxLook, HexColor } from "../src/visual.js";
 import { closeSessions, openSession } from "./support/host.js";
 
 afterEach(closeSessions);
 
 const LOOK = { w: 1, h: 1, color: "#fff" } as const;
+const IMAGE: AssetRef<"image"> = { kind: "image", key: "hero", url: "/hero.png" };
 /** The type sees the `#` only: a value from a file or an editor. */
 const DIGITS: HexColor = "#ff0000ff";
 
@@ -209,5 +210,37 @@ describe("useBox", () => {
       [0, 900, 1600, 300],
       [800, 0, 800, 900],
     ]);
+  });
+});
+
+describe("useImage and preloadImage", () => {
+  it("outside an actor, or outside the engine, the error names the function", async () => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    expect(() => engine.run(() => useImage({ image: IMAGE }))).toThrow(
+      expect.objectContaining({
+        code: "CORE:OUTSIDE_ACTOR_CONTEXT",
+        message: expect.stringContaining("useImage"),
+      }),
+    );
+    await expect(preloadImage(IMAGE)).rejects.toThrow("preloadImage");
+  });
+
+  it.skipIf(!__GWEN_DEV__)("a tint that is not #rgb or #rrggbb throws in development", async () => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    const Tinted = defineActor("VisualTinted", () => {
+      useImage({ image: IMAGE, tint: DIGITS });
+    });
+    await engine.use(Tinted.plugin);
+    expect(() => engine.run(() => useActor(Tinted).spawn())).toThrow(
+      expect.objectContaining({
+        code: "RENDERER:COLOR_INVALID",
+        message: expect.stringContaining(DIGITS),
+      }),
+    );
+    expect(engine.inject("renderer:three").scene.children).toEqual([]);
   });
 });
