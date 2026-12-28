@@ -82,7 +82,7 @@ La pose qu'un pas fixe enregistre n'inclut pas les écritures de l'`engine:updat
 Un nouvel acteur a une place tout de suite, mais sa pose est enregistrée par le pas fixe suivant (l'image suivante quand `physicsHz` vaut 0). Jusqu'à cette première pose, le renderer garde le groupe de l'objet hors de la scène : l'objet n'est pas dessiné, puis il est dessiné à la place de son acteur. Un acteur créé dans le `onEnter` de la première scène est dessiné dès la première image.
 
 - Le renderer n'écrit jamais `visible` sur votre objet. Un objet que vous avez caché avec `visible = false` reste caché quand sa pose arrive.
-- Pendant que la simulation est retenue (un overlay modal, un changement de scène, `holdSimulation`), aucune pose n'est enregistrée. Un objet sans pose est alors dessiné à l'origine, il n'est pas caché pendant toute la pause. À la fin de la pause, il attend sa pose, puis il est dessiné à sa place.
+- Pendant que la simulation est retenue (un overlay modal, un changement de scène, `holdSimulation`), un nouvel objet est caché jusqu'à sa pose, là aussi. La pose arrive à l'image suivante. L'objet est alors dessiné à la place de son acteur jusqu'à la fin de la pause, même si son transform bouge.
 - Une pose en fonction n'attend pas : l'objet est dessiné dès la première image, là où la fonction le met.
 
 ## Un acteur sans nœud reste immobile
