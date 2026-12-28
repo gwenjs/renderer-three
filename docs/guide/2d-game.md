@@ -8,20 +8,14 @@ import rendererHtml from "@gwenjs/renderer-html/module";
 import rendererThree from "@gwenjs/renderer-three/module";
 
 export default defineConfig({
-  modules: [
-    rendererThree({ clearColor: 0x87ceeb }),
-    rendererHtml({ layers: { main: { order: 1 } } }),
-  ],
+  modules: [rendererThree({ clearColor: 0x87ceeb }), rendererHtml()],
   contracts: { visual: "@gwenjs/renderer-three" },
 });
 ```
 
-The build links `#gwen/visual` to this package. A kit or a game that imports `useBox` from `#gwen/visual` changes renderer here, not in its actors. With both renderers, two lines are needed:
+The build links `#gwen/visual` to this package. A kit or a game that imports `useBox` from `#gwen/visual` changes renderer here, not in its actors. `contracts` is needed because both renderers implement the entry: the game chooses. A game with this renderer alone does not need it.
 
-- `contracts`: both implement the entry, so the game chooses.
-- `order: 1`: both have a layer of order 0, and two layers of the same order stop the start with `RENDERER:LAYER_ORDER_CONFLICT`. The HTML goes in front of the canvas.
-
-A game with this renderer alone needs neither.
+The two modules start together with no option, the HTML over the scene.
 
 `useImage` and `preloadImage` are not in this renderer yet: a game does not build when one of its files, or of its packages, imports them.
 
