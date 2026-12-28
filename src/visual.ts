@@ -13,7 +13,14 @@ import "./augment.js";
 import { looksOf } from "./looks.js";
 import type { Paint, Quad } from "./looks.js";
 
-export type { BoxLook, HexColor, VisualHandle, VisualStyle } from "@gwenjs/schema";
+export type {
+  AssetRef,
+  BoxLook,
+  HexColor,
+  ImageLook,
+  VisualHandle,
+  VisualStyle,
+} from "@gwenjs/schema";
 
 /** A `BoxLook` whose colour was checked at the call. */
 interface Box extends VisualStyle {
@@ -115,3 +122,9 @@ const BOX: Kind<Box> = {
 
 /** Draw a box of one colour at the actor being set up. Call it in the factory of the actor. */
 export const useBox: VisualEntry["useBox"] = (look) => ({ set: useLook<Box>("useBox", look, BOX) });
+
+/** Draws nothing yet. */
+export const useImage: VisualEntry["useImage"] = () => ({ set() {} });
+
+/** Loads nothing yet. */
+export const preloadImage: VisualEntry["preloadImage"] = async () => {};

@@ -1,9 +1,10 @@
 import { definePlugin } from "@gwenjs/kit/plugin";
-import type { BoxLook } from "@gwenjs/renderer-three/visual";
+import type { BoxLook, ImageLook } from "@gwenjs/renderer-three/visual";
 
 /** One actor of the board: its looks, in the order they are made. */
 export interface PieceProps {
   readonly looks: readonly BoxLook[];
+  readonly images?: readonly ImageLook[];
   /** The place of the actor. `null`: the actor has no transform. */
   readonly at: readonly [x: number, y: number] | null;
   readonly turn?: number;
@@ -16,6 +17,9 @@ export interface BoardLab {
   add(props: PieceProps): Promise<number>;
   remove(id: number): void;
   change(id: number, look: number, change: Partial<BoxLook>): void;
+  changeImage(id: number, image: number, change: Partial<ImageLook>): void;
+  /** Loads a picture. Resolves with the code of the failure, or with nothing. */
+  preload(url: string): Promise<string | undefined>;
   /** Takes an actor out of a pool of the board, and gives it back. */
   take(props: PieceProps): Promise<number>;
   release(id: number): void;
