@@ -27,6 +27,8 @@ export interface BoardLab {
   look(x: number | null): void;
   /** Splits the screen in a left and a right viewport. */
   split(): void;
+  /** Adds a small viewport with a camera, over the top right corner of `main`: 256 by 144. */
+  minimap(): void;
   push(scene: "menu" | "cave"): Promise<{ readonly ok: boolean }>;
   back(): Promise<{ readonly ok: boolean }>;
   stop(): Promise<void>;
@@ -60,6 +62,16 @@ export default definePlugin(() => ({
       const viewports = engine.inject("viewportManager");
       viewports.set("main", { x: 0, y: 0, width: 0.5, height: 1 });
       viewports.set("right", { x: 0.5, y: 0, width: 0.5, height: 1 });
+    };
+    lab.minimap = () => {
+      engine.inject("viewportManager").set("mini", { x: 0.8, y: 0, width: 0.2, height: 0.2 });
+      cameras.set("mini", {
+        worldTransform: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } },
+        projection: { type: "orthographic", zoom: 1, near: -1000, far: 1000 },
+        viewportId: "mini",
+        active: true,
+        priority: 0,
+      });
     };
     if (location.search !== "?bare") lab.look(0);
     window.boardLab = lab;
