@@ -99,7 +99,6 @@ describe("what the entry ./visual costs", () => {
   it("a game that runs the renderer without the entry holds none of it", async () => {
     const without = await (await loadBuild("measureThreeApp"))();
     const boxes = await (await loadBuild("measureBoxesApp"))();
-    process.stdout.write(`VISUAL_RAW ${boxes.raw - without.raw}\n`);
     expect(without.text.includes("attribute vec4 tone")).toBe(false);
     // The control: the shader of the boxes survives minification.
     expect(boxes.text.includes("attribute vec4 tone")).toBe(true);

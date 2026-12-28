@@ -1,4 +1,4 @@
-import { defineActor, useEntityId, useTransform } from "#gwen/actor";
+import { defineActor, useTransform } from "#gwen/actor";
 import { onUpdate } from "#gwen/system";
 import { useThree } from "@gwenjs/renderer-three";
 import { Mesh, MeshBasicMaterial, PlaneGeometry } from "@gwenjs/renderer-three/three";
@@ -17,7 +17,6 @@ const paint = new MeshBasicMaterial({
 
 /** An actor that moves at every step. */
 export const Mover = defineActor("Mover", ({ index, draw }: { index: number; draw: Draw }) => {
-  const id = useEntityId();
   const transform = useTransform();
   let time = index;
   onUpdate(() => {
@@ -26,5 +25,4 @@ export const Mover = defineActor("Mover", ({ index, draw }: { index: number; dra
   });
   if (draw === "boxes") useBox({ w: 4, h: 4, color: "#0f0", order: index % 4 });
   if (draw === "each") useThree({ pose: "transform2d" }).attach(new Mesh(shape, paint));
-  return { id };
 });

@@ -1,4 +1,4 @@
-/** What 1,000 moving boxes cost in one frame (#28). A wall-clock gate: run it on a quiet machine. */
+/** What 1,000 moving boxes cost in one frame (#28). */
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
@@ -10,13 +10,19 @@ declare global {
   interface Window {
     /** How long each animation frame ran and was drawn, in milliseconds. */
     frameCosts: number[];
+    /** How many squares the last frame drew. */
+    frameSquares: number;
   }
 }
 
 /** The mean time of the frames of a game that draws its crowd in one way. */
 async function frameCost(page: Page, draw: string): Promise<number> {
   await page.goto(`http://127.0.0.1:4185/?${draw}`);
-  await page.waitForFunction((n) => window.frameCosts.length >= n, WARM_UP + FRAMES);
+  // `polling`: without it Playwright asks for animation frames too, and they are measured.
+  await page.waitForFunction((n) => window.frameCosts.length >= n, WARM_UP + FRAMES, {
+    polling: 100,
+  });
+  expect(await page.evaluate(() => window.frameSquares), `squares of ${draw}`).toBe(1000);
   const costs = await page.evaluate((from) => window.frameCosts.slice(from), WARM_UP);
   // The clock of the browser has steps of 0.1 ms: a mean sees under them, without the slowest tenth.
   const kept = costs.sort((a, b) => a - b).slice(0, Math.floor(costs.length * 0.9));
@@ -28,21 +34,31 @@ test("1,000 moving boxes cost at most 2 times one mesh for all, and less than ha
 }) => {
   await page.addInitScript(() => {
     window.frameCosts = [];
-    // The graphics commands run in another process: without a wait, their cost is not in the frame.
+    let start = 0;
+    let squares = 0;
     const contexts = new Set<WebGL2RenderingContext>();
     const draw = WebGL2RenderingContext.prototype.drawElements;
     WebGL2RenderingContext.prototype.drawElements = function (...given) {
       contexts.add(this);
+      squares += given[1] / 6;
       draw.apply(this, given);
     };
+    // The game draws in a promise, after its animation frame returns: the frame ends with the next task.
+    const { port1, port2 } = new MessageChannel();
     const pixel = new Uint8Array(4);
+    port1.onmessage = () => {
+      // The graphics commands run in another process: a read waits for them.
+      for (const gl of contexts) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      window.frameCosts.push(performance.now() - start);
+      window.frameSquares = squares;
+    };
     const request = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (run) =>
       request((time) => {
-        const start = performance.now();
+        start = performance.now();
+        squares = 0;
+        port2.postMessage(0);
         run(time);
-        for (const gl of contexts) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-        window.frameCosts.push(performance.now() - start);
       });
   });
   const best = { boxes: Infinity, one: Infinity, each: Infinity };
