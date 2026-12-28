@@ -194,6 +194,19 @@ test("repeat starts at the top left of the box, whatever the anchor, and cuts th
   expect(await colours(page, corners)).toEqual([RED, RED, RED, RED]);
 });
 
+test("repeat fills the size that was asked, even when it is no whole number of copies or pixels of the file", async ({
+  page,
+}) => {
+  for (const [w, h, repeat] of [
+    [60, 60, [128, 64]],
+    [61, 37, [13, 7]],
+  ] as const) {
+    const id = await add(page, { images: [{ image: SHEET, w, h, repeat, anchor: [0, 0] }] });
+    expect(await extent(page, BACK)).toEqual([0, 0, w, h]);
+    await call(page, "remove", id);
+  }
+});
+
 test("a frame that repeats takes no colour from the rest of the file, on any edge", async ({
   page,
 }) => {
@@ -268,6 +281,8 @@ test("a picture with a side of zero or less, of its box, its part or a copy, dra
     { w: 0, h: 40 },
     { w: 40, h: -1 },
     { w: 40, h: 40, frame: [0, 0, 0, 10] },
+    { repeat: [0, 0] },
+    { w: 40, h: 40, repeat: [0, 0] },
     { w: 40, h: 40, repeat: [0, 10] },
     { w: 40, h: 40, repeat: [10, -10] },
   ] as const;
@@ -276,6 +291,7 @@ test("a picture with a side of zero or less, of its box, its part or a copy, dra
     expect(await extent(page, BACK), JSON.stringify(look)).toEqual([]);
     await call(page, "remove", id);
   }
+  expect(await call(page, "errors")).toEqual([]);
 });
 
 test("a flip mirrors the picture and does not move the box", async ({ page }) => {
