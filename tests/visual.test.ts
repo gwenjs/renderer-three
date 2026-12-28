@@ -13,6 +13,8 @@ import { closeSessions, openSession } from "./support/host.js";
 afterEach(closeSessions);
 
 const LOOK = { w: 1, h: 1, color: "#fff" } as const;
+/** The type sees the `#` only: a value from a file or an editor. */
+const DIGITS: HexColor = "#ff0000ff";
 
 /** The corners of the first box, as three.js draws them. */
 function corners(scene: Scene): number[] {
@@ -67,25 +69,50 @@ describe("useBox", () => {
     expect(scene.children).toHaveLength(0);
   });
 
-  it("a colour typed HexColor with more digits keeps its red, green and blue", async () => {
-    const session = await openSession();
-    const { engine } = session.handle;
-    await engine.use(session.plugin());
-    // The type sees the `#` only: a value from a file or an editor.
-    const color: HexColor = "#ff0000ff";
-    const Box = defineActor("VisualDigits", () => {
-      useBox({ w: 1, h: 1, color });
-    });
-    await engine.use(Box.plugin);
-    engine.run(() => useActor(Box).spawn());
-    const { scene } = engine.inject("renderer:three");
-    scene.updateMatrixWorld();
-    const tones: number[] = [];
-    scene.traverse((object) => {
-      if (object instanceof Mesh) tones.push(...object.geometry.getAttribute("tone").array);
-    });
-    expect(tones.slice(0, 4)).toEqual([1, 0, 0, 1]);
-  });
+  it.skipIf(!__GWEN_DEV__)(
+    "a colour that is not #rgb or #rrggbb throws in development",
+    async () => {
+      const session = await openSession();
+      const { engine } = session.handle;
+      await engine.use(session.plugin());
+      let box: ReturnType<typeof useBox> | undefined;
+      const Box = defineActor("VisualDigits", ({ color }: { color: HexColor }) => {
+        box = useBox({ ...LOOK, color });
+      });
+      await engine.use(Box.plugin);
+      const spawn = (color: HexColor) => engine.run(() => useActor(Box).spawn({ color }));
+      const refused = expect.objectContaining({
+        code: "RENDERER:COLOR_INVALID",
+        message: expect.stringContaining(DIGITS),
+      });
+      expect(() => spawn(DIGITS)).toThrow(refused);
+      const { scene } = engine.inject("renderer:three");
+      expect(scene.children).toEqual([]);
+      spawn("#fff");
+      expect(() => box?.set({ color: DIGITS })).toThrow(refused);
+    },
+  );
+
+  it.skipIf(__GWEN_DEV__)(
+    "in production, a colour with more digits keeps its red, green and blue",
+    async () => {
+      const session = await openSession();
+      const { engine } = session.handle;
+      await engine.use(session.plugin());
+      const Box = defineActor("VisualDigits", () => {
+        useBox({ w: 1, h: 1, color: DIGITS });
+      });
+      await engine.use(Box.plugin);
+      engine.run(() => useActor(Box).spawn());
+      const { scene } = engine.inject("renderer:three");
+      scene.updateMatrixWorld();
+      const tones: number[] = [];
+      scene.traverse((object) => {
+        if (object instanceof Mesh) tones.push(...object.geometry.getAttribute("tone").array);
+      });
+      expect(tones.slice(0, 4)).toEqual([1, 0, 0, 1]);
+    },
+  );
 
   it("a look that cannot be painted leaves nothing in the scene, and gives its pose back", async () => {
     const session = await openSession();

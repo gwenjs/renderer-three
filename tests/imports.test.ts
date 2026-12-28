@@ -29,7 +29,9 @@ function refusal(specifier: string): string | undefined {
   if (specifier === "@gwenjs/schema") return undefined;
   if (KIT_ENTRIES.has(specifier) || CORE_ENTRIES.has(specifier)) return undefined;
   if (ENGINE_ENTRIES.has(specifier)) return undefined;
-  return `${specifier} is not @gwenjs/schema, @gwenjs/kit, a public @gwenjs/core entry or three`;
+  // The one table of the pictures of the page, shared with the other renderers. Its root entry only.
+  if (specifier === "@gwenjs/renderer-core") return undefined;
+  return `${specifier} is not @gwenjs/schema, @gwenjs/kit, @gwenjs/renderer-core, a public @gwenjs/core entry or three`;
 }
 
 function violations(dir: string): string[] {
@@ -47,7 +49,7 @@ afterEach(() => {
 });
 
 describe("src imports", () => {
-  it("src imports only @gwenjs/schema, @gwenjs/kit, public @gwenjs/core entries and three", () => {
+  it("src imports only @gwenjs/schema, @gwenjs/kit, @gwenjs/renderer-core, public @gwenjs/core entries and three", () => {
     const srcDir = path.join(root, "src");
     expect(existsSync(srcDir), "src exists").toBe(true);
     const files = sources(srcDir);
@@ -59,13 +61,13 @@ describe("src imports", () => {
     expect(violations(srcDir)).toEqual([]);
   });
 
-  it("the scan refuses renderer-core, camera-core, internal entries, physics and node builtins in every import form", () => {
+  it("the scan refuses camera-core, the subpaths of renderer-core, internal entries, physics and node builtins in every import form", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "r3-imports-"));
     scratch.push(dir);
     mkdirSync(path.join(dir, "nested"));
     writeFileSync(
       path.join(dir, "a.ts"),
-      'import { x } from "@gwenjs/renderer-core";\nexport * from "@gwenjs/camera-core";\n',
+      'import { x } from "@gwenjs/renderer-core/internal";\nexport * from "@gwenjs/camera-core";\n',
     );
     writeFileSync(
       path.join(dir, "nested", "b.ts"),
@@ -77,7 +79,7 @@ describe("src imports", () => {
     );
     expect(violations(dir).map(refusedName).sort()).toEqual(
       [
-        "@gwenjs/renderer-core",
+        "@gwenjs/renderer-core/internal",
         "@gwenjs/camera-core",
         "@gwenjs/core/internal",
         "@gwenjs/physics3d",
@@ -90,12 +92,12 @@ describe("src imports", () => {
     );
   });
 
-  it("the scan allows relative imports, three, schema, kit entries and public core entries", () => {
+  it("the scan allows relative imports, three, schema, renderer-core, kit entries and public core entries", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "r3-imports-"));
     scratch.push(dir);
     writeFileSync(
       path.join(dir, "ok.ts"),
-      'import { a } from "./a.js";\nimport type { b } from "three";\nimport { c } from "@gwenjs/schema";\nimport { d } from "@gwenjs/kit/plugin";\nimport { e } from "@gwenjs/core/actor";\n',
+      'import { a } from "./a.js";\nimport type { b } from "three";\nimport { c } from "@gwenjs/schema";\nimport { f } from "@gwenjs/renderer-core";\nimport { d } from "@gwenjs/kit/plugin";\nimport { e } from "@gwenjs/core/actor";\n',
     );
     expect(violations(dir)).toEqual([]);
   });

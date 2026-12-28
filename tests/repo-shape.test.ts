@@ -41,15 +41,15 @@ describe("repository shape", () => {
     expect(section(manifest, "peerDependencies")).toEqual({
       "@gwenjs/core": CORE_RANGE,
       "@gwenjs/kit": CORE_RANGE,
+      "@gwenjs/renderer-core": CORE_RANGE,
       "@gwenjs/schema": SCHEMA_RANGE,
     });
   });
 
-  it("no dependency field outside devDependencies names renderer-core, camera-core or another plugin", () => {
+  it("no dependency field outside devDependencies names camera-core or another plugin", () => {
     const manifest = readJson("package.json");
     expect(Object.keys(section(manifest, "peerDependencies"))).toContain("@gwenjs/core");
     const forbidden = [
-      "@gwenjs/renderer-core",
       "@gwenjs/camera-core",
       "@gwenjs/camera2d",
       "@gwenjs/camera3d",
