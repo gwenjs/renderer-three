@@ -343,26 +343,12 @@ describe("a keepAlive scene that sleeps while an object waits", () => {
   });
 });
 
-describe("while the simulation is held, no pose can come", () => {
+describe("while the simulation is held", () => {
   /** Pictures of 144 Hz: most of them run no fixed step, and that is not a hold. */
   const SHORT = 1 / 144;
-  const ORIGIN = "0,0,0";
-
-  /**
-   * Temporary, until gwen#2007 is in every gwen build: an actor made in a hold has its own place from the next
-   * picture, before that it stayed at the origin for the whole hold. Every look is one of the two, and never the
-   * origin after the place.
-   */
-  function expectOriginThenPlace(looks: readonly string[]): void {
-    const first = looks.indexOf(PLACE);
-    expect(looks).toEqual(looks.map((_, at) => (first === -1 || at < first ? ORIGIN : PLACE)));
-  }
-
-  /** Temporary (gwen#2007): the look after the release. Placed in the hold, it stays; if not, it waits hidden. */
-  const lookAfter = (held: string): string => (held === PLACE ? PLACE : HIDDEN);
 
   it.each([60, 0])(
-    "physicsHz %i, spawned in the onEnter of a modal: drawn as before while it is open, never at the origin after",
+    "physicsHz %i, spawned in the onEnter of a modal: at its place from the first picture, and after the close",
     async (physicsHz) => {
       const { session, picture } = await openRunning(true, true, physicsHz);
       const { engine } = session.handle;
@@ -377,24 +363,61 @@ describe("while the simulation is held, no pose can come", () => {
       await startOn(session, Play, Pause);
       expect((await engine.run(() => useScenes()).push("Pause")).ok).toBe(true);
       const open = [await picture(object, SHORT), await picture(object, STEP)];
-      expectOriginThenPlace(open);
+      expect(open).toEqual([PLACE, PLACE]);
       expect((await engine.run(() => useScenes()).back()).ok).toBe(true);
       const after: string[] = [];
       for (let i = 0; i < 6; i += 1) after.push(await picture(object, SHORT));
-      expectNeverAway(after, PLACE);
+      expect(after).toEqual(after.map(() => PLACE));
     },
   );
 
-  it("a hold that starts while an object waits: drawn as before, then it waits again", async () => {
+  it.each([60, 0])(
+    "physicsHz %i, a scene change whose async onEnter spawns then awaits: at its place from the next picture, no jump at the end",
+    async (physicsHz) => {
+      const { session, picture } = await openRunning(true, true, physicsHz);
+      const { engine } = session.handle;
+      const object = new Object3D();
+      let load = (): void => {};
+      const loaded = new Promise<void>((done) => {
+        load = done;
+      });
+      let spawned = (): void => {};
+      const entered = new Promise<void>((done) => {
+        spawned = done;
+      });
+      const Level = defineScene("Level", () => {});
+      const Next = defineScene("Next", () => {
+        const shots = useActor(Shot);
+        onEnter(async () => {
+          shots.spawn({ object }, { at: [3, 2, 1] });
+          spawned();
+          await loaded;
+        });
+      });
+      await startOn(session, Level, Next);
+      const change = engine.run(() => useScenes()).replace("Next");
+      await entered;
+      expect(engine.time.simulationHoldReasons).toEqual(["navigation"]);
+      const during = [await picture(object, SHORT), await picture(object, STEP)];
+      expect(during).toEqual([PLACE, PLACE]);
+      load();
+      expect((await change).ok).toBe(true);
+      expect(engine.time.simulationPaused).toBe(false);
+      const after: string[] = [];
+      for (let i = 0; i < 6; i += 1) after.push(await picture(object, SHORT));
+      expect(after).toEqual(after.map(() => PLACE));
+    },
+  );
+
+  it("a hold that starts while an object waits: at its place from the next picture, and after the release", async () => {
     const { session, picture } = await openRunning();
     const object = new Object3D();
     spawn(session, { object });
     expect(await picture(object)).toBe(HIDDEN);
     const release = session.handle.engine.time.holdSimulation();
-    const held = await picture(object, STEP);
-    expectOriginThenPlace([held]);
+    expect(await picture(object, STEP)).toBe(PLACE);
     release();
-    expect([await picture(object), await picture(object, STEP)]).toEqual([lookAfter(held), PLACE]);
+    expect([await picture(object), await picture(object, STEP)]).toEqual([PLACE, PLACE]);
   });
 
   it("a hold that starts and ends between two pictures changes nothing", async () => {
@@ -406,25 +429,178 @@ describe("while the simulation is held, no pose can come", () => {
   });
 
   it.each([60, 0])(
-    "physicsHz %i, a hold released or taken and released in an update: no picture at the origin after it",
+    "physicsHz %i, a hold released in an update keeps the place, one taken and released in an update draws nothing away",
     async (physicsHz) => {
       const { session, picture } = await openRunning(false, true, physicsHz);
       const { time } = session.handle.engine;
       const object = new Object3D();
       const release = time.holdSimulation();
       spawn(session, { object });
-      const held = await picture(object, STEP);
-      expectOriginThenPlace([held]);
-      // The pass that releases began held: it commits nothing, its picture has no new pose.
+      expect(await picture(object, STEP)).toBe(PLACE);
+      // The pass that releases began held: it commits nothing, its picture keeps the pose of the hold.
       inUpdate(session, release);
-      const after = [await picture(object, STEP), await picture(object, STEP)];
-      expect(after).toEqual([lookAfter(held), PLACE]);
+      expect([await picture(object, STEP), await picture(object, STEP)]).toEqual([PLACE, PLACE]);
       const other = new Object3D();
       inUpdate(session, () => {
         spawn(session, { object: other });
         time.holdSimulation()();
       });
       expect([await picture(other, STEP), await picture(other, STEP)]).toEqual([HIDDEN, PLACE]);
+    },
+  );
+});
+
+/** The two node kinds: the props of a shot, and a place of that kind. */
+const KINDS = {
+  "3d": {
+    props: { node: "3d", pose: "transform3d" },
+    at: (x: number, y: number, z: number): SpawnPlace => ({ at: [x, y, z] }),
+  },
+  "2d": {
+    props: { node: "2d", pose: "transform2d" },
+    at: (x: number, y: number): SpawnPlace => ({ at: [x, y] }),
+  },
+} as const;
+
+describe.each([
+  ["3d", 60, PLACE, [HIDDEN, "13,2,1", "13,2,1", "13,2,1"]],
+  ["3d", 0, PLACE, [HIDDEN, "13,2,1", "13,2,1", "13,2,1"]],
+  // The core gives a 2D child its world pose when it is spawned: nothing to wait for.
+  ["2d", 60, "3,2,0", ["13,2,0", "13,2,0", "13,2,0", "13,2,0"]],
+  ["2d", 0, "3,2,0", ["13,2,0", "13,2,0", "13,2,0", "13,2,0"]],
+] as const)("made in an update of a hold, %s node, physicsHz %i", (node, physicsHz, own, child) => {
+  const { props, at } = KINDS[node];
+
+  /** The looks of `object` in the picture of `act`, then in the three next pictures of the hold. */
+  async function heldLooks(
+    game: Awaited<ReturnType<typeof openGame>>,
+    object: Object3D,
+    act: () => void,
+  ): Promise<string[]> {
+    game.session.handle.engine.time.holdSimulation();
+    inUpdate(game.session, act);
+    const looks: string[] = [];
+    for (let i = 0; i < 4; i += 1) looks.push(await game.picture(object, STEP));
+    return looks;
+  }
+
+  it("by the own update of a modal: hidden for one picture, then at its place while the menu is open and after", async () => {
+    const { session, picture } = await openRunning(true, true, physicsHz);
+    const { engine } = session.handle;
+    const object = new Object3D();
+    let shoot = (): void => {};
+    let spawned = false;
+    const Play = defineScene("Play", () => {
+      const shots = useActor(Shot);
+      shoot = () => void shots.spawn({ object, ...props }, at(3, 2, 1));
+    });
+    const Menu = defineSystem("menu", () => {
+      onUpdate(() => {
+        if (!spawned) shoot();
+        spawned = true;
+      });
+    });
+    const Pause = defineScene("Pause", () => void useSystem(Menu()), { overlay: "modal" });
+    await startOn(session, Play, Pause);
+    expect((await engine.run(() => useScenes()).push("Pause")).ok).toBe(true);
+    const open = [await picture(object, STEP), await picture(object, STEP)];
+    expect(open).toEqual([HIDDEN, own]);
+    expect(await picture(object, STEP)).toBe(own);
+    expect((await engine.run(() => useScenes()).back()).ok).toBe(true);
+    expect([await picture(object, STEP), await picture(object, STEP)]).toEqual([own, own]);
+  });
+
+  it("under a parent: never away from its world place", async () => {
+    const game = await openRunning(false, true, physicsHz);
+    const parent = spawn(game.session, { object: new Object3D(), ...props }, at(3, 2, 1));
+    await game.session.handle.advance(3, STEP);
+    const object = new Object3D();
+    const looks = await heldLooks(game, object, () =>
+      spawn(game.session, { object, ...props }, { ...at(10, 0, 0), parent: { entityId: parent } }),
+    );
+    expect(looks).toEqual(child);
+  });
+
+  it("an actor whose own place is the origin is seen: hidden for one picture, then drawn at 0, 0, 0", async () => {
+    const game = await openRunning(false, true, physicsHz);
+    const object = new Object3D();
+    const looks = await heldLooks(game, object, () =>
+      spawn(game.session, { object, ...props }, at(0, 0, 0)),
+    );
+    expect(looks).toEqual([HIDDEN, "0,0,0", "0,0,0", "0,0,0"]);
+  });
+
+  it("an actor with no node stays drawn, not placed: no pose will come", async () => {
+    const game = await openRunning(false, true, physicsHz);
+    const object = new Object3D();
+    const looks = await heldLooks(game, object, () =>
+      spawnBare(game.session, { object, pose: props.pose, node: "none" }),
+    );
+    expect(looks).toEqual(["0,0,0", "0,0,0", "0,0,0", "0,0,0"]);
+  });
+});
+
+/** An actor given back to its pool is out of the game: hidden in a hold, as outside a hold. */
+describe("a pooled actor given back, transform2d", () => {
+  const props = { node: "2d", pose: "transform2d" } as const;
+
+  /** A running game, and a pool whose other actor is taken: the next one given back is the next one taken. */
+  async function openPool(physicsHz: number) {
+    const game = await openRunning(false, true, physicsHz);
+    const { engine } = game.session.handle;
+    const pool = engine.run(() => useActorPool(Shots));
+    pool.acquire({ object: new Object3D(), ...props }, { at: [0, 0] });
+    /** The looks of `object` in the three next pictures. */
+    const looks = async (object: Object3D): Promise<string[]> => [
+      await game.picture(object, STEP),
+      await game.picture(object, STEP),
+      await game.picture(object, STEP),
+    ];
+    /** An actor given back before the hold, and an object bound to it in the hold. */
+    const boundInHold = async () => {
+      const id = pool.acquire({ object: new Object3D(), ...props }, { at: [3, 2] });
+      await game.session.handle.advance(2, STEP);
+      pool.release(id);
+      await game.session.handle.advance(2, STEP);
+      const release = engine.time.holdSimulation();
+      const object = new Object3D();
+      engine.inject("renderer:three").bind(id, "transform2d").attach(object);
+      return { id, object, release };
+    };
+    return { engine, pool, looks, boundInHold };
+  }
+
+  it("physicsHz 60, made then given back in the hold before a picture: hidden in the hold and after", async () => {
+    const { engine, pool, looks } = await openPool(60);
+    const release = engine.time.holdSimulation();
+    const object = new Object3D();
+    pool.release(pool.acquire({ object, ...props }, { at: [3, 2] }));
+    expect(await looks(object)).toEqual([HIDDEN, HIDDEN, HIDDEN]);
+    release();
+    expect(await looks(object)).toEqual([HIDDEN, HIDDEN, HIDDEN]);
+  });
+
+  it.each([60, 0])(
+    "physicsHz %i, given back before the hold, then bound: hidden in the hold and after",
+    async (physicsHz) => {
+      const { looks, boundInHold } = await openPool(physicsHz);
+      const { object, release } = await boundInHold();
+      expect(await looks(object)).toEqual([HIDDEN, HIDDEN, HIDDEN]);
+      release();
+      expect(await looks(object)).toEqual([HIDDEN, HIDDEN, HIDDEN]);
+    },
+  );
+
+  it.each([60, 0])(
+    "physicsHz %i, taken again in the hold: at its new place on the next picture, and after",
+    async (physicsHz) => {
+      const { pool, looks, boundInHold } = await openPool(physicsHz);
+      const { id, object, release } = await boundInHold();
+      expect(await looks(object)).toEqual([HIDDEN, HIDDEN, HIDDEN]);
+      expect(pool.acquire({ object: new Object3D(), ...props }, { at: [9, 8] })).toBe(id);
+      expect(await looks(object)).toEqual(["9,8,0", "9,8,0", "9,8,0"]);
+      release();
+      expect(await looks(object)).toEqual(["9,8,0", "9,8,0", "9,8,0"]);
     },
   );
 });
