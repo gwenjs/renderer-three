@@ -1,4 +1,4 @@
-/** What 1,000 moving boxes cost in one frame (#28). */
+/** What 1,000 moving boxes, or pictures, cost in one frame (#28). */
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
@@ -29,7 +29,7 @@ async function frameCost(page: Page, draw: string): Promise<number> {
   return kept.reduce((sum, cost) => sum + cost, 0) / kept.length;
 }
 
-test("1,000 moving boxes cost at most 2 times one mesh for all, and less than half of one mesh for each", async ({
+test("1,000 moving boxes, or pictures of one file, cost at most 2 times one mesh for all, and less than half of one mesh for each", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -61,13 +61,15 @@ test("1,000 moving boxes cost at most 2 times one mesh for all, and less than ha
         run(time);
       });
   });
-  const best = { boxes: Infinity, one: Infinity, each: Infinity };
+  const best = { boxes: Infinity, images: Infinity, one: Infinity, each: Infinity };
   for (let round = 0; round < ROUNDS; round += 1) {
-    for (const draw of ["boxes", "one", "each"] as const) {
+    for (const draw of ["boxes", "images", "one", "each"] as const) {
       best[draw] = Math.min(best[draw], await frameCost(page, draw));
     }
   }
   process.stdout.write(`FRAME_MS ${JSON.stringify(best)}\n`);
-  expect(best.boxes).toBeLessThanOrEqual(2 * best.one);
-  expect(best.boxes).toBeLessThan(best.each / 2);
+  for (const looks of ["boxes", "images"] as const) {
+    expect(best[looks], looks).toBeLessThanOrEqual(2 * best.one);
+    expect(best[looks], looks).toBeLessThan(best.each / 2);
+  }
 });

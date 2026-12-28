@@ -13,7 +13,7 @@ import type { Draw } from "../actors/mover.js";
 
 const COUNT = 1000;
 
-/** 1,000 actors that move, drawn in the way the address asks for: `/?boxes`, `/?each` or `/?one`. */
+/** 1,000 actors that move, drawn in the way the address asks for: `/?boxes`, `/?images`, `/?each` or `/?one`. */
 export const Crowd = defineScene("crowd", () => {
   const movers = useActor(Mover);
   const poses = useService("transform:2d");
@@ -26,7 +26,7 @@ export const Crowd = defineScene("crowd", () => {
     priority: 0,
   });
   const asked = location.search.slice(1);
-  const draw: Draw = asked === "each" || asked === "one" ? asked : "boxes";
+  const draw: Draw = asked === "each" || asked === "one" || asked === "images" ? asked : "boxes";
 
   /** The least code that draws the same squares: one mesh, no order, no colour, no size. */
   const drawAll = (refs: readonly TransformRef2D[]): void => {
