@@ -28,7 +28,8 @@ Attachez un objet par acteur, ou détachez-le d'abord de l'autre acteur.
 |---|---|
 | `CORE:OUTSIDE_ACTOR_CONTEXT` | `useThree` a été appelé hors d'une fabrique d'acteur. |
 | `CORE:PLUGIN_NOT_FOUND` | `useThree` a été appelé alors qu'aucun plugin ne fournit `renderer:three`. |
-| `RENDERER:COLOR_INVALID` | En développement, `useBox` ou son `set` a reçu une couleur qui n'est pas `#rgb` ou `#rrggbb`. |
+| `RENDERER:COLOR_INVALID` | En développement, `useBox`, `useImage` ou leur `set` a reçu une couleur qui n'est pas `#rgb` ou `#rrggbb`. |
+| `RENDERER:IMAGE_LOAD_FAILED` | Sur `engine.errors`, ou depuis `preloadImage` : le fichier d'une image ne charge pas. |
 | `RENDERER:SURFACE_INVALID` | `layers` contient plus d'une couche monde. |
 | `RENDERER:UNKNOWN_LAYER` | `getLayerElement` a reçu un nom qui n'est pas une couche. |
 

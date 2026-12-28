@@ -7,7 +7,7 @@ import { onDisable, onEnable, useEntityId } from "#gwen/actor";
 import { onCleanup, useEngine } from "#gwen/core";
 import { useService } from "#gwen/system";
 import { getCurrentScope } from "@gwenjs/kit";
-import { checkHexColor, pictureOf } from "@gwenjs/renderer-core";
+import { checkHexColor, pictureOf, RendererErrorCodes } from "@gwenjs/renderer-core";
 import type { Picture } from "@gwenjs/renderer-core";
 import type { HexColor, ImageLook, VisualEntry, VisualStyle } from "@gwenjs/schema";
 import "./augment.js";
@@ -155,6 +155,9 @@ function copies(count: number, flip = false): readonly [from: number, to: number
   return flip ? [count - inset, inset] : [inset, count - inset];
 }
 
+/** The pictures whose failure was told: one report for each request, whatever the number of looks. */
+const told = /* @__PURE__ */ new WeakSet<Picture>();
+
 /** Draw a picture, or a part of it, at the actor being set up. Call it in the factory of the actor. */
 export const useImage: VisualEntry["useImage"] = (look) => {
   // First: outside of an actor, its error is the one of `useBox`.
@@ -164,6 +167,7 @@ export const useImage: VisualEntry["useImage"] = (look) => {
   const hard = look.pixelated === true ? 1 : 0;
   let url: string | undefined;
   let picture: Picture | undefined;
+  let live = true;
 
   const ask = (image: Image["image"], write: () => void): Picture => {
     const asked = pictureOf(engine, image);
@@ -171,8 +175,18 @@ export const useImage: VisualEntry["useImage"] = (look) => {
     asked.ready.then(
       // Paints the picture of now, which may be another one since.
       write,
-      // `preloadImage` tells the failure.
-      () => {},
+      (error: unknown) => {
+        if (!live || told.has(asked)) return;
+        told.add(asked);
+        engine.errors.emit({
+          level: "error",
+          code: RendererErrorCodes.IMAGE_LOAD_FAILED,
+          message: `The picture "${image.url}" is not drawn.`,
+          source: "@gwenjs/renderer-three",
+          error,
+          context: { url: image.url },
+        });
+      },
     );
     return asked;
   };
@@ -200,6 +214,9 @@ export const useImage: VisualEntry["useImage"] = (look) => {
         picture: pictureMaterial(service, source),
       };
     },
+  });
+  onCleanup(() => {
+    live = false;
   });
   return { set };
 };

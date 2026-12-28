@@ -145,10 +145,13 @@ A box or a picture follows the actor: place, rotation and scale. With no transfo
 - With no `w` and no `h`, one unit is one pixel of the part. With one of them, the other keeps the ratio. `set({ frame })` computes again a side that you never gave.
 - `repeat: [w, h]` fills the box with copies of the part, each of this size. The first one is at the top left of the box, and the last ones are cut at its edges. A side of the box that you do not give is that side of one copy.
 - `flipX` and `flipY` mirror the whole box, copies included, and do not move it.
+- `tint` multiplies the values of the file, as CSS does. `undefined` takes it off.
 - A part never takes the colour of the part beside it in the file. The filter is linear; `pixelated: true` keeps hard pixels, for the life of the look.
 - Nothing is drawn before the file is there, nor after `set({ image })` to a file that is not there yet. When it comes, the picture has the look of that moment.
+- A file that does not load draws nothing and comes once on `engine.errors` with `RENDERER:IMAGE_LOAD_FAILED`, whatever the number of actors.
+- A file of another origin needs `Access-Control-Allow-Origin` from its server.
 
-`preloadImage(image)` loads the file before a look asks for it, and rejects with `RENDERER:IMAGE_LOAD_FAILED` when it does not load. Call it where the engine is active: in a scene, a system or a plugin. Each file is one texture, freed when the engine stops.
+`preloadImage(image)` loads the file before a look asks for it, and rejects with the same code. Call it where the engine is active: in a scene, a system or a plugin. Each file is one texture, freed when the engine stops.
 
 ## Module
 
