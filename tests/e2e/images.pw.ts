@@ -93,11 +93,16 @@ test.beforeEach(async ({ page }) => {
     };
     window.boardTextures = live;
   });
+  await start(page);
+});
+
+/** Open the board, with the pictures that most tests draw. */
+async function start(page: Page): Promise<void> {
   await page.goto("http://127.0.0.1:4183/");
   await page.waitForFunction(() => window.boardLab?.stop !== undefined);
   for (const name of ["sheet.png", "grey.png", "glass.png", "edge.png", "pair.png"])
     expect(await call(page, "preload", `/art/${name}`)).toBeUndefined();
-});
+}
 
 test.afterEach(() => expect(problems).toEqual([]));
 
@@ -205,6 +210,72 @@ test("a frame that repeats takes no colour from the rest of the file, on any edg
     Math.floor(i / 280) - 140,
   ]);
   expect(new Set(await colours(page, points))).toEqual(new Set([GREEN, BACK]));
+});
+
+test("with antialias, the edge of a turned picture takes no colour from the other edge", async ({
+  page,
+}) => {
+  // What the `antialias` option of the renderer asks for.
+  await page.addInitScript(() => {
+    const canvas = HTMLCanvasElement.prototype;
+    const { getContext } = canvas;
+    Object.assign(canvas, {
+      getContext(this: HTMLCanvasElement, kind: string, options?: object) {
+        return getContext.call(this, kind, { ...options, antialias: true });
+      },
+    });
+  });
+  await start(page);
+  const image = art("pair.png");
+  await add(page, { at: [0.3, 0.3], turn: 0.1, images: [{ image, w: 80, pixelated: true }] });
+  const left = Array.from(
+    { length: 60 * 30 },
+    (_, i) => [(i % 30) - 50, Math.floor(i / 30) - 30] as const,
+  );
+  const seen = await colours(page, left);
+  expect(seen).toContain(RED);
+  // Softer than red, so the option is on.
+  expect(new Set(seen).size).toBeGreaterThan(2);
+  const green = (hex: string) => Number.parseInt(hex.slice(3, 5), 16);
+  expect(seen.filter((hex) => green(hex) > 0x20)).toEqual([]);
+});
+
+test("a file larger than the limit of the GPU keeps its size and its parts", async ({ page }) => {
+  await page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype;
+    const { getParameter } = proto;
+    proto.getParameter = function limit(name) {
+      return name === proto.MAX_TEXTURE_SIZE ? 16 : getParameter.call(this, name);
+    };
+  });
+  await start(page);
+  await add(page, { images: [{ image: SHEET, frame: [0, 10, 20, 10] }] });
+  expect(problems.splice(0)).toEqual([expect.stringContaining("Texture has been resized")]);
+  expect(await extent(page, BACK)).toEqual([-10, -5, 20, 10]);
+  const inside = [
+    [-8, 0],
+    [0, 0],
+    [7, 0],
+  ] as const;
+  expect(await colours(page, inside)).toEqual([WHITE, WHITE, WHITE]);
+});
+
+test("a picture with a side of zero or less, of its box, its part or a copy, draws nothing", async ({
+  page,
+}) => {
+  const looks = [
+    { w: 0 },
+    { w: 0, h: 40 },
+    { w: 40, h: -1 },
+    { w: 40, h: 40, frame: [0, 0, 0, 10] },
+    { w: 40, h: 40, repeat: [0, 10] },
+    { w: 40, h: 40, repeat: [10, -10] },
+  ] as const;
+  for (const look of looks) {
+    const id = await add(page, { images: [{ image: SHEET, ...look }] });
+    expect(await extent(page, BACK), JSON.stringify(look)).toEqual([]);
+    await call(page, "remove", id);
+  }
 });
 
 test("a flip mirrors the picture and does not move the box", async ({ page }) => {

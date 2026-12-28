@@ -16,10 +16,15 @@ export async function colours(
       const context = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
       if (context === null) throw new Error("no 2D context");
       context.drawImage(picture, 0, 0);
+      // Once for all the points: a read for each one takes seconds.
+      const {
+        data: bytes,
+        width,
+        height,
+      } = context.getImageData(0, 0, picture.width, picture.height);
       return at.map(([x, y]) => {
-        const left = picture.width / 2 + x;
-        const top = picture.height / 2 + y;
-        const [r = 0, g = 0, b = 0] = context.getImageData(left, top, 1, 1).data;
+        const first = (Math.floor(height / 2 + y) * width + Math.floor(width / 2 + x)) * 4;
+        const [r = 0, g = 0, b = 0] = bytes.subarray(first, first + 3);
         return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, "0")}`;
       });
     },
