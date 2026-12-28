@@ -12,5 +12,6 @@
       "@gwenjs/renderer-three/visual": ["./src/visual.ts"]
     }
   },
-  "include": ["src", "tests", "fixtures", "vitest.config.ts", "vitest.wasm.config.ts", "vite.config.ts"]
+  "include": ["src", "tests", "fixtures", "vitest.config.ts", "vitest.wasm.config.ts", "vite.config.ts"],
+  "exclude": ["fixtures/app-2d-family", "tests/family"]
 }
