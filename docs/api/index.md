@@ -117,7 +117,7 @@ The class of every error of the plugin. Its `docsUrl` points at the anchor of it
 
 ## The visual entry {#the-visual-entry}
 
-`@gwenjs/renderer-three/visual` draws the boxes of a 2D game: `useBox(look)`, called in the factory of an actor. Outside of one it throws `CORE:OUTSIDE_ACTOR_CONTEXT` naming `useBox`. In development, a colour that is not `#rgb` or `#rrggbb` throws `RENDERER:COLOR_INVALID`. The entry also exports the types `BoxLook`, `HexColor`, `VisualHandle` and `VisualStyle`.
+`@gwenjs/renderer-three/visual` draws the boxes and the pictures of a 2D game: `useBox(look)` and `useImage(look)`, called in the factory of an actor. Outside of one they throw `CORE:OUTSIDE_ACTOR_CONTEXT` with their name. In development, a colour that is not `#rgb` or `#rrggbb` throws `RENDERER:COLOR_INVALID`. The entry also exports [`preloadImage`](#the-pictures) and the types `AssetRef`, `BoxLook`, `HexColor`, `ImageLook`, `VisualHandle` and `VisualStyle`.
 
 ```ts
 import { defineActor, useTransform } from "@gwenjs/core/actor";
@@ -130,13 +130,27 @@ export const Crate = defineActor("Crate", () => {
 });
 ```
 
-The box follows the actor: place, rotation and scale. With no transform it stands at (0, 0). `order` is any number, 0 by default: higher is in front, and for equal orders the box made last is in front. A box is not drawn while the scene of its actor sleeps, nor while its actor waits in its pool.
+A box or a picture follows the actor: place, rotation and scale. With no transform it stands at (0, 0). `order` is any number, 0 by default: higher is in front, and for equal orders the look made last is in front. A look is not drawn while the scene of its actor sleeps, nor while its actor waits in its pool.
 
 - `round: true` draws the ellipse of the box.
 - A viewport with no active camera is drawn as from a camera at (0, 0) and zoom 1.
-- All the boxes of one order are one mesh, so one draw call. Use few different orders.
-- To draw your own object between two orders, set its `renderOrder`, and `transparent: true` on its material. An opaque object is always behind the boxes.
+- All the looks of one order are one mesh. It costs one draw call, and one more at each change between boxes and pictures, or from one file to another. Use few different orders, and put the pictures drawn together in one file.
+- To draw your own object between two orders, set its `renderOrder`, and `transparent: true` on its material. An opaque object is always behind the looks.
 - In a 2D view y goes down, so three.js sees the back of your faces: use `side: DoubleSide`.
+
+### The pictures {#the-pictures}
+
+`useImage({ image, frame, repeat, flipX, flipY, tint, pixelated })` draws a file, or the part `frame` of it.
+
+- With no `w` and no `h`, one unit is one pixel of the part. With one of them, the other keeps the ratio. `set({ frame })` computes again a side that you never gave.
+- `repeat: [w, h]` fills the box with copies of the part, each of this size. The first one is at the top left of the box, and the last ones are cut at its edges. A side of the box that you do not give is that side of one copy.
+- `flipX` and `flipY` mirror the whole box, copies included, and do not move it.
+- `tint` multiplies the values of the file, as CSS does. `undefined` takes it off.
+- A part never takes the colour of the part beside it in the file. The filter is linear; `pixelated: true` keeps hard pixels, for the life of the look.
+- Nothing is drawn before the file is there, nor after `set({ image })` to a file that is not there yet. When it comes, the picture has the look of that moment.
+- A file of another origin needs `Access-Control-Allow-Origin` from its server.
+
+`preloadImage(image)` loads the file before a look asks for it, and rejects with `RENDERER:IMAGE_LOAD_FAILED` when it does not load. Call it where the engine is active: in a scene, a system or a plugin. Each file is one texture, freed when the engine stops.
 
 ## Module
 

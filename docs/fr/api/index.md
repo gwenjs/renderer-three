@@ -117,7 +117,7 @@ La classe de toutes les erreurs du plugin. Son `docsUrl` pointe vers l'ancre de 
 
 ## L'entrée visual {#l-entree-visual}
 
-`@gwenjs/renderer-three/visual` dessine les boîtes d'un jeu 2D : `useBox(look)`, appelé dans la factory d'un acteur. En dehors, il lève `CORE:OUTSIDE_ACTOR_CONTEXT` qui nomme `useBox`. En développement, une couleur qui n'est pas `#rgb` ou `#rrggbb` lève `RENDERER:COLOR_INVALID`. L'entrée exporte aussi les types `BoxLook`, `HexColor`, `VisualHandle` et `VisualStyle`.
+`@gwenjs/renderer-three/visual` dessine les boîtes et les images d'un jeu 2D : `useBox(look)` et `useImage(look)`, appelés dans la factory d'un acteur. En dehors, ils lèvent `CORE:OUTSIDE_ACTOR_CONTEXT` avec leur nom. En développement, une couleur qui n'est pas `#rgb` ou `#rrggbb` lève `RENDERER:COLOR_INVALID`. L'entrée exporte aussi [`preloadImage`](#les-images) et les types `AssetRef`, `BoxLook`, `HexColor`, `ImageLook`, `VisualHandle` et `VisualStyle`.
 
 ```ts
 import { defineActor, useTransform } from "@gwenjs/core/actor";
@@ -130,13 +130,27 @@ export const Crate = defineActor("Crate", () => {
 });
 ```
 
-La boîte suit l'acteur : place, rotation et échelle. Sans transform, elle est en (0, 0). `order` est un nombre quelconque, 0 par défaut : le plus haut est devant, et à ordre égal la dernière boîte créée est devant. Une boîte n'est pas dessinée tant que la scène de son acteur dort, ni tant que son acteur attend dans son pool.
+Une boîte ou une image suit l'acteur : place, rotation et échelle. Sans transform, elle est en (0, 0). `order` est un nombre quelconque, 0 par défaut : le plus haut est devant, et à ordre égal le dernier look créé est devant. Un look n'est pas dessiné tant que la scène de son acteur dort, ni tant que son acteur attend dans son pool.
 
 - `round: true` dessine l'ellipse de la boîte.
 - Un viewport sans caméra active est dessiné comme depuis une caméra en (0, 0) et au zoom 1.
-- Toutes les boîtes d'un même ordre sont un seul mesh, donc un seul appel de dessin. Utilisez peu d'ordres différents.
-- Pour dessiner votre objet entre deux ordres, donnez-lui un `renderOrder`, et `transparent: true` à son matériau. Un objet opaque est toujours derrière les boîtes.
+- Tous les looks d'un même ordre sont un seul mesh. Il coûte un appel de dessin, et un de plus à chaque passage entre boîtes et images, ou d'un fichier à un autre. Utilisez peu d'ordres différents, et mettez dans un même fichier les images dessinées ensemble.
+- Pour dessiner votre objet entre deux ordres, donnez-lui un `renderOrder`, et `transparent: true` à son matériau. Un objet opaque est toujours derrière les looks.
 - Dans une vue 2D, y descend, donc three.js voit le dos de vos faces : utilisez `side: DoubleSide`.
+
+### Les images {#les-images}
+
+`useImage({ image, frame, repeat, flipX, flipY, tint, pixelated })` dessine un fichier, ou sa partie `frame`.
+
+- Sans `w` ni `h`, une unité vaut un pixel de la partie. Avec un seul des deux, l'autre garde le rapport. `set({ frame })` recalcule un côté que vous n'avez jamais donné.
+- `repeat: [w, h]` remplit la boîte de copies de la partie, chacune de cette taille. La première est en haut à gauche de la boîte, et les dernières sont coupées à ses bords. Un côté de la boîte que vous ne donnez pas est celui d'une copie.
+- `flipX` et `flipY` retournent toute la boîte, copies comprises, et ne la déplacent pas.
+- `tint` multiplie les valeurs du fichier, comme le fait CSS. `undefined` l'enlève.
+- Une partie ne prend jamais la couleur de sa voisine dans le fichier. Le filtre est linéaire ; `pixelated: true` garde des pixels nets, pour la vie du look.
+- Rien n'est dessiné avant l'arrivée du fichier, ni après `set({ image })` vers un fichier qui n'est pas encore là. Quand il arrive, l'image a le look de ce moment.
+- Un fichier d'une autre origine a besoin de `Access-Control-Allow-Origin` de son serveur.
+
+`preloadImage(image)` charge le fichier avant qu'un look le demande, et rejette avec `RENDERER:IMAGE_LOAD_FAILED` quand il ne charge pas. Appelez-la là où le moteur est actif : dans une scène, un système ou un plugin. Chaque fichier est une texture, libérée à l'arrêt du moteur.
 
 ## Module
 
