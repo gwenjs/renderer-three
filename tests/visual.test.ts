@@ -224,6 +224,13 @@ describe("useImage and preloadImage", () => {
         message: expect.stringContaining("useImage"),
       }),
     );
+    // With no engine at all, the same error as `useBox`.
+    expect(() => useImage({ image: IMAGE })).toThrow(
+      expect.objectContaining({ code: "CORE:OUTSIDE_ACTOR_CONTEXT" }),
+    );
+    expect(() => useBox(LOOK)).toThrow(
+      expect.objectContaining({ code: "CORE:OUTSIDE_ACTOR_CONTEXT" }),
+    );
     await expect(preloadImage(IMAGE)).rejects.toThrow("preloadImage");
   });
 
