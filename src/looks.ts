@@ -16,6 +16,7 @@ import {
   ShaderMaterial,
   Sphere,
 } from "three";
+import type { Texture } from "three";
 import { drawWithoutCamera } from "./flat-views.js";
 import type { ThreeRendererService } from "./types.js";
 
@@ -27,6 +28,9 @@ export interface Paint {
   readonly tone: readonly [r: number, g: number, b: number, a: number];
   /** What the shader reads at the left, the top, the right and the bottom, then a flag of the look. */
   readonly spot: readonly [x0: number, y0: number, x1: number, y1: number, flag: number];
+  /** The part of the file, in pixels, and the material of the file. None for a box of one colour. */
+  readonly cut?: readonly [x: number, y: number, w: number, h: number];
+  readonly picture?: ShaderMaterial;
 }
 
 /** One look as it is drawn: a rectangle around the place of its actor. */
@@ -42,14 +46,15 @@ export interface Quad {
   paint: Paint;
 }
 
-/** The looks of one order: one mesh, so one draw call. */
+/** The looks of one order: one mesh, so one draw call, and one more for each change of file. */
 interface Batch {
-  readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
+  readonly mesh: Mesh<BufferGeometry, ShaderMaterial[]>;
   /** From back to front. */
   readonly quads: Quad[];
   place: BufferAttribute;
   tone: BufferAttribute;
   spot: BufferAttribute;
+  cut: BufferAttribute;
   /** How many quads the buffers hold. */
   room: number;
   /** A quad came, left or changed: its colour and its shape are written again. */
@@ -67,22 +72,28 @@ export interface Looks {
 }
 
 const FIRST_ROOM = 64;
+const NO_CUT = [0, 0, 0, 0] as const;
+
+const VARYINGS = "varying vec4 vTone; varying vec3 vSpot; varying vec4 vCut;";
 
 /** Colours are mixed as CSS mixes them: no change to linear light, before or after. */
-function createMaterial(): ShaderMaterial {
+export function lookMaterial(body: string, map?: Texture): ShaderMaterial {
   return new ShaderMaterial({
-    vertexShader: `attribute vec4 tone; attribute vec3 spot; varying vec4 vTone; varying vec3 vSpot;
-void main() { vTone = tone; vSpot = spot; gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, 0., 1.); }`,
-    // `spot` goes from -1 to 1 in the box. Its flag is 1 for an ellipse, whose edge is one pixel soft.
-    fragmentShader: `varying vec4 vTone; varying vec3 vSpot;
-void main() { float d = length(vSpot.xy); float inside = clamp(.5 + (1. - d) / max(fwidth(d), 1e-6), 0., 1.);
-gl_FragColor = vec4(vTone.rgb, vTone.a * mix(1., inside, vSpot.z)); }`,
+    vertexShader: `attribute vec4 tone; attribute vec3 spot; attribute vec4 cut; ${VARYINGS}
+void main() { vTone = tone; vSpot = spot; vCut = cut; gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, 0., 1.); }`,
+    fragmentShader: `uniform sampler2D map; ${VARYINGS}\nvoid main() { ${body} }`,
+    uniforms: { map: { value: map ?? null } },
+    premultipliedAlpha: map !== undefined,
     transparent: true,
     depthTest: false,
     depthWrite: false,
     side: DoubleSide,
   });
 }
+
+/** `spot` goes from -1 to 1 in the box. Its flag is 1 for an ellipse, whose edge is one pixel soft. */
+const BOX = `float d = length(vSpot.xy); float inside = clamp(.5 + (1. - d) / max(fwidth(d), 1e-6), 0., 1.);
+gl_FragColor = vec4(vTone.rgb, vTone.a * mix(1., inside, vSpot.z));`;
 
 const buffer = (room: number, size: number): BufferAttribute =>
   new BufferAttribute(new Float32Array(room * 4 * size), size).setUsage(DynamicDrawUsage);
@@ -97,6 +108,7 @@ function grow(batch: Batch, room: number): void {
   geometry.setAttribute("position", (batch.place = buffer(room, 2)));
   geometry.setAttribute("tone", (batch.tone = buffer(room, 4)));
   geometry.setAttribute("spot", (batch.spot = buffer(room, 3)));
+  geometry.setAttribute("cut", (batch.cut = buffer(room, 4)));
   const index = new Uint32Array(room * 6);
   for (let i = 0; i < room; i += 1) {
     const v = i * 4;
@@ -112,11 +124,28 @@ function upload(attribute: BufferAttribute, quads: number): void {
   attribute.needsUpdate = true;
 }
 
+/** One material for each run of quads of one file. The quads that are not drawn do not end a run. */
+function dress({ mesh, quads }: Batch, plain: ShaderMaterial): void {
+  mesh.geometry.clearGroups();
+  mesh.material = [];
+  let from = 0;
+  const close = (to: number): void =>
+    mesh.geometry.addGroup(from * 6, (to - from) * 6, mesh.material.length - 1);
+  for (const [index, { shown, paint }] of quads.entries()) {
+    const material = paint.picture ?? plain;
+    if (!shown || material === mesh.material.at(-1)) continue;
+    if (mesh.material.length > 0) close(index);
+    from = index;
+    mesh.material.push(material);
+  }
+  if (mesh.material.length > 0) close(quads.length);
+}
+
 /** Write the four corners of each quad at the drawn pose of its actor. */
 function write(batch: Batch, poses: TransformReader2D, at: TransformSample2D): void {
   const { quads } = batch;
   if (quads.length > batch.room) grow(batch, Math.max(FIRST_ROOM, quads.length * 2));
-  const { place, tone, spot } = batch;
+  const { place, tone, spot, cut } = batch;
   let v = 0;
   for (const quad of quads) {
     const [x0, y0, x1, y1] = quad.sides;
@@ -136,9 +165,10 @@ function write(batch: Batch, poses: TransformReader2D, at: TransformSample2D): v
       place.setXY(v, seen ? at.x + x * cos - y * sin : 0, seen ? at.y + x * sin + y * cos : 0);
       if (!batch.stale) continue;
       // By index: a spread here makes a frame with one `set` a third longer.
-      const { tone: rgba, spot: side } = quad.paint;
+      const { tone: rgba, spot: side, cut: part = NO_CUT } = quad.paint;
       tone.setXYZW(v, rgba[0], rgba[1], rgba[2], rgba[3]);
       spot.setXYZ(v, side[corner & 1 ? 2 : 0], side[corner & 2 ? 3 : 1], side[4]);
+      cut.setXYZW(v, part[0], part[1], part[2], part[3]);
     }
   }
   batch.mesh.geometry.setDrawRange(0, quads.length * 6);
@@ -146,6 +176,7 @@ function write(batch: Batch, poses: TransformReader2D, at: TransformSample2D): v
   if (batch.stale) {
     upload(tone, quads.length);
     upload(spot, quads.length);
+    upload(cut, quads.length);
   }
   batch.stale = false;
 }
@@ -154,25 +185,37 @@ function createLooks(service: ThreeRendererService, poses: TransformReader2D): L
   const batches = new Map<number, Batch>();
   /** The batches of the orders that nobody uses now: the next order takes one, with its buffers. */
   const spare: Batch[] = [];
-  const material = createMaterial();
+  const plain = lookMaterial(BOX);
   const at: TransformSample2D = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
   /** Holds the meshes. In the scene only while there is a look. */
   const root = new Object3D();
   // three.js calls it on every object of the scene before it draws a view.
   root.updateMatrixWorld = () => {
-    for (const batch of batches.values()) write(batch, poses, at);
+    for (const batch of batches.values()) {
+      if (batch.stale) dress(batch, plain);
+      write(batch, poses, at);
+    }
   };
   let ranks = 0;
 
   const makeBatch = (): Batch => {
-    const mesh = new Mesh(new BufferGeometry(), material);
+    const mesh = new Mesh<BufferGeometry, ShaderMaterial[]>(new BufferGeometry(), []);
     mesh.frustumCulled = false;
     // three.js sorts by its centre. Without one it reads every corner, in three dimensions.
     mesh.geometry.boundingSphere = new Sphere();
     // Not an object of the game: a `Raycaster` does not hit it.
     mesh.raycast = () => {};
     const none = buffer(0, 2);
-    return { mesh, quads: [], place: none, tone: none, spot: none, room: 0, stale: true };
+    return {
+      mesh,
+      quads: [],
+      place: none,
+      tone: none,
+      spot: none,
+      cut: none,
+      room: 0,
+      stale: true,
+    };
   };
   const batchOf = (order: number): Batch => {
     const found = batches.get(order);
