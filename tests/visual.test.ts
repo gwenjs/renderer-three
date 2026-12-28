@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Mesh } from "../src/three.js";
 import type { Scene } from "../src/three.js";
 import { useBox } from "../src/visual.js";
-import type { HexColor } from "../src/visual.js";
+import type { BoxLook, HexColor } from "../src/visual.js";
 import { closeSessions, openSession } from "./support/host.js";
 
 afterEach(closeSessions);
@@ -111,7 +111,9 @@ describe("useBox", () => {
     const session = await openSession();
     const { engine } = session.handle;
     await engine.use(session.plugin());
-    const shared: { w: number; h: number; color: "#fff" } = { w: 2, h: 4, color: "#fff" };
+    const anchor: [number, number] = [0.5, 0.5];
+    const moved: [number, number] = [0, 0.5];
+    const shared: BoxLook & { w: number } = { w: 2, h: 4, color: "#fff", anchor };
     let box: ReturnType<typeof useBox> | undefined;
     const Box = defineActor("VisualShared", () => {
       box = useBox(shared);
@@ -120,7 +122,33 @@ describe("useBox", () => {
     engine.run(() => useActor(Box).spawn());
     const { scene } = engine.inject("renderer:three");
     shared.w = 100;
+    anchor[0] = 0;
     box?.set({ h: 8 });
     expect(corners(scene)).toEqual([-1, -4, 1, -4, -1, 4, 1, 4]);
+    box?.set({ anchor: moved });
+    moved[0] = 1;
+    box?.set({ h: 4 });
+    expect(corners(scene)).toEqual([0, -2, 2, -2, 0, 2, 2, 2]);
+  });
+
+  it("with no camera, a viewport is drawn in its own part of the canvas, in device pixels", async () => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    const viewports = engine.inject("viewportManager");
+    viewports.remove("main");
+    // The canvas is 1600 x 1200 device pixels, at ratio 2. WebGL counts from the bottom.
+    viewports.set("top", { x: 0, y: 0, width: 1, height: 0.25 });
+    viewports.set("low", { x: 0.5, y: 0.25, width: 0.5, height: 0.75 });
+    const Box = defineActor("VisualSplit", () => {
+      useBox(LOOK);
+    });
+    await engine.use(Box.plugin);
+    engine.run(() => useActor(Box).spawn());
+    await session.handle.advance(1, 1 / 60);
+    expect(session.stub.named("setViewport").map((call) => call.args)).toEqual([
+      [0, 900, 1600, 300],
+      [800, 0, 800, 900],
+    ]);
   });
 });
