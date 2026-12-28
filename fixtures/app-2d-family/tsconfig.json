@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.test.json",
+  "compilerOptions": {
+    "rootDir": "../..",
+    "paths": {
+      "#gwen/hud": ["../../node_modules/@gwenjs/renderer-html/dist/hud.d.ts"],
+      "#gwen/visual": ["../../src/visual.ts"],
+      "@gwenjs/renderer-three/module": ["../../src/module.ts"],
+      "@gwenjs/renderer-three/three": ["../../src/three.ts"]
+    }
+  },
+  "include": ["gwen.config.ts", "src", "../../tests/family"],
+  "exclude": []
+}

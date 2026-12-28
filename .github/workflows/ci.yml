@@ -73,10 +73,14 @@ jobs:
           cd "$RUNNER_TEMP"
           node "$GITHUB_WORKSPACE/.gwen-stack/scripts/stack/registry.mjs" run \
             --out "$RUNNER_TEMP/stack" --satellite "$GITHUB_WORKSPACE" \
+            --publish https://github.com/gwenjs/camera2D \
+            --publish https://github.com/gwenjs/renderer-html \
             --cmd "pnpm build" \
             --cmd "pnpm exec playwright install --with-deps chromium" \
             --cmd "pnpm run test:e2e" \
-            --cmd "pnpm run bench"
+            --cmd "pnpm run bench" \
+            --cmd "pnpm add -D @gwenjs/camera2d@* @gwenjs/renderer-html@*" \
+            --cmd "pnpm run test:family"
       - name: Upload Playwright results
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
