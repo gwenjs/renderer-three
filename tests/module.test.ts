@@ -42,4 +42,8 @@ describe("module", () => {
       { name: "useThreeObject", from: "@gwenjs/renderer-three" },
     ]);
   });
+
+  it("the module implements #gwen/visual with the visual entry of the package", () => {
+    expect(rendererThreeModule.implements).toEqual({ visual: "@gwenjs/renderer-three/visual" });
+  });
 });
