@@ -125,6 +125,11 @@ export async function measureThreeApp() {
   return buildApp("app-3d-three");
 }
 
+/** The light app whose actors have a `useBox`. */
+export async function measureBoxesApp() {
+  return buildApp("app-2d-boxes");
+}
+
 /** The control fixture, which keeps the whole three namespace. */
 export async function measureNamespaceControl() {
   return buildLibrary("fixtures/bundle/entry-namespace.ts");
