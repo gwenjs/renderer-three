@@ -24,6 +24,10 @@
       "types": "./dist/module.d.ts",
       "import": "./dist/module.js"
     },
+    "./visual": {
+      "types": "./dist/visual.d.ts",
+      "import": "./dist/visual.js"
+    },
     "./three": {
       "types": "./dist/three.d.ts",
       "import": "./dist/three.js"
