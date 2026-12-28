@@ -26,6 +26,19 @@ test("with contracts.visual on this package, the boxes are on three.js and the s
   await expect(text).toBeVisible();
 });
 
+test("with no option for either module, the default layer and the boxes of renderer-html are over the scene", async ({
+  page,
+}) => {
+  // Each cover is 20 by 20 pixels, in the middle of a box of three.js of 80 by 40.
+  const at = [
+    [0, 120],
+    [30, 120],
+    [0, -120],
+    [30, -120],
+  ] as const;
+  await expect.poll(() => colours(page, at)).toEqual(["#00ff00", "#cc55aa", "#ffff00", "#cc55aa"]);
+});
+
 test("a camera of @gwenjs/camera2d follows at zoom 2, and objects 100 units deep are not cut", async ({
   page,
 }) => {
@@ -39,5 +52,5 @@ test("a camera of @gwenjs/camera2d follows at zoom 2, and objects 100 units deep
   ] as const;
   await expect
     .poll(() => colours(page, at))
-    .toEqual(["#cc55aa", "#cc55aa", "#202020", "#0000ff", "#ff0000"]);
+    .toEqual(["#cc55aa", "#cc55aa", "#000000", "#0000ff", "#ff0000"]);
 });
