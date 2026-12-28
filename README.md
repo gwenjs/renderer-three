@@ -36,7 +36,7 @@ The module registers the plugin and auto-imports `useThree` and `useThreeObject`
 `GwenRendererThreeError`; types `RendererThreeErrorCode`, `RendererLike`, `ThreeActorHandle`,
 `ThreeActorOptions`, `ThreeObjectHandle`, `ThreeObjectOptions`, `ThreeRendererModuleOptions`,
 `ThreeRendererOptions`, `ThreeRendererProvides`, `ThreeRendererService`. The `./module` entry exports `default`. The `./three` entry re-exports
-`three`.
+`three`. The `./visual` entry exports `useBox` and the types `BoxLook`, `HexColor`, `VisualHandle`, `VisualStyle`.
 
 ## Maintaining
 

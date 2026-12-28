@@ -1,6 +1,66 @@
-import type { VisualEntry } from "@gwenjs/schema";
+/**
+ * What `#gwen/visual` links to when this renderer draws the looks of the game.
+ *
+ * @module
+ */
+import { useEntityId } from "#gwen/actor";
+import { onCleanup } from "#gwen/core";
+import { useService } from "#gwen/system";
+import type { HexColor, VisualEntry, VisualStyle } from "@gwenjs/schema";
+import "./augment.js";
+import { looksOf } from "./looks.js";
+import type { Quad } from "./looks.js";
 
 export type { BoxLook, HexColor, VisualHandle, VisualStyle } from "@gwenjs/schema";
 
-/** Draw a box of one colour at the actor being set up. */
-export const useBox: VisualEntry["useBox"] = () => ({ set() {} });
+/** A `BoxLook` whose colour was checked at the call. */
+interface Box extends VisualStyle {
+  readonly w: number;
+  readonly h: number;
+  readonly color: HexColor;
+}
+
+/** `#rgb` or `#rrggbb` as three numbers from 0 to 1. */
+function rgbOf(hex: HexColor): [r: number, g: number, b: number] {
+  const long = hex.length === 4 ? hex.replace(/\w/g, "$&$&") : hex;
+  const value = Number.parseInt(long.slice(1), 16);
+  return [(value >> 16) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
+}
+
+/** Draw a box of one colour at the actor being set up. Call it in the factory of the actor. */
+export const useBox: VisualEntry["useBox"] = (look) => {
+  const entity = useEntityId("useBox");
+  const looks = looksOf(useService("renderer:three"), useService("transform:2d"));
+  let now: Box = look;
+  let ended = false;
+  const quad: Quad = {
+    entity,
+    ref: looks.poses.track(entity),
+    rank: looks.nextRank(),
+    order: look.order ?? 0,
+    shown: false,
+    sides: [0, 0, 0, 0],
+    tone: [0, 0, 0, 0],
+  };
+  const write = (): void => {
+    if (ended) return;
+    const { w, h, anchor = [0.5, 0.5], opacity = 1, visible = true, order = 0 } = now;
+    quad.shown = visible;
+    quad.sides = [-anchor[0] * w, -anchor[1] * h, (1 - anchor[0]) * w, (1 - anchor[1]) * h];
+    quad.tone = [...rgbOf(now.color), opacity];
+    looks.change(quad, order);
+  };
+  looks.add(quad);
+  write();
+  onCleanup(() => {
+    ended = true;
+    looks.drop(quad);
+    looks.poses.release(quad.ref);
+  });
+  return {
+    set(change) {
+      now = { ...now, ...change };
+      write();
+    },
+  };
+};
