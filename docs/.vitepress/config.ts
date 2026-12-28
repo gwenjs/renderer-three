@@ -14,6 +14,7 @@ export default defineConfig({
             text: "Guide",
             items: [
               { text: "Getting started", link: "/getting-started" },
+              { text: "2D game on three.js", link: "/guide/2d-game" },
               { text: "Poses", link: "/guide/poses" },
               { text: "Canvas and lifecycle", link: "/guide/lifecycle" },
             ],
@@ -38,6 +39,7 @@ export default defineConfig({
             text: "Guide",
             items: [
               { text: "Démarrage", link: "/fr/getting-started" },
+              { text: "Jeu 2D sur three.js", link: "/fr/guide/2d-game" },
               { text: "Poses", link: "/fr/guide/poses" },
               { text: "Canvas et cycle de vie", link: "/fr/guide/lifecycle" },
             ],
