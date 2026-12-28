@@ -19,6 +19,16 @@ import {
 import { drawWithoutCamera } from "./flat-views.js";
 import type { ThreeRendererService } from "./types.js";
 
+/** What a look puts in its rectangle. */
+export interface Paint {
+  /** Width and height, in world units. */
+  readonly size: readonly [w: number, h: number];
+  /** Red, green, blue and opacity, from 0 to 1. */
+  readonly tone: readonly [r: number, g: number, b: number, a: number];
+  /** What the shader reads at the left, the top, the right and the bottom, then a flag of the look. */
+  readonly spot: readonly [x0: number, y0: number, x1: number, y1: number, flag: number];
+}
+
 /** One look as it is drawn: a rectangle around the place of its actor. */
 export interface Quad {
   readonly entity: EntityId;
@@ -29,9 +39,7 @@ export interface Quad {
   shown: boolean;
   /** Left, top, right and bottom, from the place of the actor. */
   sides: readonly [x0: number, y0: number, x1: number, y1: number];
-  /** Red, green, blue and opacity, from 0 to 1. */
-  tone: readonly [r: number, g: number, b: number, a: number];
-  round: boolean;
+  paint: Paint;
 }
 
 /** The looks of one order: one mesh, so one draw call. */
@@ -65,7 +73,7 @@ function createMaterial(): ShaderMaterial {
   return new ShaderMaterial({
     vertexShader: `attribute vec4 tone; attribute vec3 spot; varying vec4 vTone; varying vec3 vSpot;
 void main() { vTone = tone; vSpot = spot; gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, 0., 1.); }`,
-    // `spot` goes from -1 to 1 in the box. Its z is 1 for an ellipse, whose edge is one pixel soft.
+    // `spot` goes from -1 to 1 in the box. Its flag is 1 for an ellipse, whose edge is one pixel soft.
     fragmentShader: `varying vec4 vTone; varying vec3 vSpot;
 void main() { float d = length(vSpot.xy); float inside = clamp(.5 + (1. - d) / max(fwidth(d), 1e-6), 0., 1.);
 gl_FragColor = vec4(vTone.rgb, vTone.a * mix(1., inside, vSpot.z)); }`,
@@ -127,8 +135,9 @@ function write(batch: Batch, poses: TransformReader2D, at: TransformSample2D): v
       // Four corners at one place draw nothing.
       place.setXY(v, seen ? at.x + x * cos - y * sin : 0, seen ? at.y + x * sin + y * cos : 0);
       if (!batch.stale) continue;
-      tone.setXYZW(v, quad.tone[0], quad.tone[1], quad.tone[2], quad.tone[3]);
-      spot.setXYZ(v, corner & 1 ? 1 : -1, corner & 2 ? 1 : -1, quad.round ? 1 : 0);
+      const { paint } = quad;
+      tone.setXYZW(v, ...paint.tone);
+      spot.setXYZ(v, paint.spot[corner & 1 ? 2 : 0], paint.spot[corner & 2 ? 3 : 1], paint.spot[4]);
     }
   }
   batch.mesh.geometry.setDrawRange(0, quads.length * 6);
