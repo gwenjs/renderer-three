@@ -12,7 +12,7 @@ At each `engine:render` the renderer draws once per active camera view. Each vie
 
 With no active camera the canvas is cleared and nothing is drawn. In a development build, if the scene holds something to draw, one warning is logged per mount: `The three.js renderer has objects to draw but no active camera view.` A production build logs nothing.
 
-Once a game has called `useBox` of [the visual entry](./../api/index.md#the-visual-entry), each viewport with no active camera is drawn from (0, 0) at zoom 1, without the warning.
+Once a game has called `useBox` or `useImage` of [the visual entry](./../api/index.md#the-visual-entry), each viewport with no active camera is drawn from (0, 0) at zoom 1, without the warning.
 
 ## No WebGL2
 
