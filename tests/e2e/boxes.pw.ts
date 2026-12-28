@@ -166,16 +166,20 @@ test("a box that changes its order at every picture makes no new buffer", async 
   const before = await made();
   expect(before).toBeGreaterThan(0);
   // Sorted by place, as a game seen from above does: each box always has an order of its own.
-  for (const order of [10, 7, 0.25]) {
-    for (const look of [0, 1, 2]) await call(page, "change", id, look, { order: order + look });
-  }
-  expect(
-    await colours(page, [
+  const sort = async (first: number, step: 1 | -1) => {
+    for (const look of [0, 1, 2]) {
+      await call(page, "change", id, look, { order: first + step * look });
+    }
+    return colours(page, [
       [0, 0],
       [15, 0],
       [35, 0],
-    ]),
-  ).toEqual([BLUE, GREEN, RED]);
+    ]);
+  };
+  expect(await sort(10, 1)).toEqual([BLUE, GREEN, RED]);
+  // The biggest one is in front now.
+  expect(await sort(20, -1)).toEqual([RED, RED, RED]);
+  expect(await sort(0.25, 1)).toEqual([BLUE, GREEN, RED]);
   expect(await made()).toBe(before);
   for (const look of [1, 2]) await call(page, "change", id, look, { order: 0.25 });
   await call(page, "remove", id);
