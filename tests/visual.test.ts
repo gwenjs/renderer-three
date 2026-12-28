@@ -26,6 +26,16 @@ function corners(scene: Scene): number[] {
   return found.slice(0, 8);
 }
 
+/** The colour of the first box, as the shader reads it. */
+function tone(scene: Scene): number[] {
+  scene.updateMatrixWorld();
+  const found: number[] = [];
+  scene.traverse((object) => {
+    if (object instanceof Mesh) found.push(...object.geometry.getAttribute("tone").array);
+  });
+  return found.slice(0, 4);
+}
+
 describe("useBox", () => {
   it("outside the factory of an actor, throws a context error that names useBox", async () => {
     const session = await openSession();
@@ -88,8 +98,11 @@ describe("useBox", () => {
       expect(() => spawn(DIGITS)).toThrow(refused);
       const { scene } = engine.inject("renderer:three");
       expect(scene.children).toEqual([]);
-      spawn("#fff");
+      spawn("#0f0");
       expect(() => box?.set({ color: DIGITS })).toThrow(refused);
+      // The refused colour is not kept: the next `set` works, on the old one.
+      box?.set({ opacity: 0.5 });
+      expect(tone(scene)).toEqual([0, 1, 0, 0.5]);
     },
   );
 
@@ -105,33 +118,33 @@ describe("useBox", () => {
       await engine.use(Box.plugin);
       engine.run(() => useActor(Box).spawn());
       const { scene } = engine.inject("renderer:three");
-      scene.updateMatrixWorld();
-      const tones: number[] = [];
-      scene.traverse((object) => {
-        if (object instanceof Mesh) tones.push(...object.geometry.getAttribute("tone").array);
-      });
-      expect(tones.slice(0, 4)).toEqual([1, 0, 0, 1]);
+      expect(tone(scene)).toEqual([1, 0, 0, 1]);
     },
   );
 
-  it("a look that cannot be painted leaves nothing in the scene, and gives its pose back", async () => {
-    const session = await openSession();
-    const { engine } = session.handle;
-    await engine.use(session.plugin());
-    // No type sees it: a look from a file, with no colour.
-    const broken: BoxLook = JSON.parse('{ "w": 1, "h": 1 }');
-    const Broken = defineActor("VisualBroken", () => {
-      useBox(broken);
-    });
-    await engine.use(Broken.plugin);
-    const poses = engine.inject("transform:2d");
-    const track = vi.spyOn(poses, "track");
-    const release = vi.spyOn(poses, "release");
-    expect(() => engine.run(() => useActor(Broken).spawn())).toThrow();
-    expect(engine.inject("renderer:three").scene.children).toEqual([]);
-    const taken = track.mock.results.map(({ value }) => value);
-    expect(release.mock.calls.map(([ref]) => ref)).toEqual(taken);
-  });
+  // In production only: in development the check of the colour stops it before.
+  it.skipIf(__GWEN_DEV__)(
+    "a look that cannot be painted leaves nothing in the scene, and gives its pose back",
+    async () => {
+      const session = await openSession();
+      const { engine } = session.handle;
+      await engine.use(session.plugin());
+      // No type sees it: a look from a file, with no colour.
+      const broken: BoxLook = JSON.parse('{ "w": 1, "h": 1 }');
+      const Broken = defineActor("VisualBroken", () => {
+        useBox(broken);
+      });
+      await engine.use(Broken.plugin);
+      const poses = engine.inject("transform:2d");
+      const track = vi.spyOn(poses, "track");
+      const release = vi.spyOn(poses, "release");
+      expect(() => engine.run(() => useActor(Broken).spawn())).toThrow();
+      expect(engine.inject("renderer:three").scene.children).toEqual([]);
+      const taken = track.mock.results.map(({ value }) => value);
+      expect(taken).toHaveLength(1);
+      expect(release.mock.calls.map(([ref]) => ref)).toEqual(taken);
+    },
+  );
 
   it("a box is not drawn while the scope of its actor is paused", async () => {
     const session = await openSession();

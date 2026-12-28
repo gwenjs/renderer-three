@@ -29,7 +29,7 @@ function refusal(specifier: string): string | undefined {
   if (specifier === "@gwenjs/schema") return undefined;
   if (KIT_ENTRIES.has(specifier) || CORE_ENTRIES.has(specifier)) return undefined;
   if (ENGINE_ENTRIES.has(specifier)) return undefined;
-  // The one table of the pictures of the page, shared with the other renderers. Its root entry only.
+  // The colour check, and the pictures of each engine. Its root entry only.
   if (specifier === "@gwenjs/renderer-core") return undefined;
   return `${specifier} is not @gwenjs/schema, @gwenjs/kit, @gwenjs/renderer-core, a public @gwenjs/core entry or three`;
 }
