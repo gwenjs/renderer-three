@@ -1,5 +1,5 @@
 import { useActor, useActorPool } from "#gwen/actor";
-import { defineScene, onEnter, useSystem } from "#gwen/scene";
+import { defineScene, onEnter, useScenes, useSystem } from "#gwen/scene";
 import { defineSystem, onUpdate } from "#gwen/system";
 import { Bare, Body, Custom, Flat, Ghost, Opening, Placed, PooledPool } from "../actors/shots.js";
 import { lab } from "../plugins/lab.js";
@@ -24,8 +24,17 @@ const Shooter = defineSystem("shooter", () => {
 
 export const Range = defineScene("range", () => {
   const opening = useActor(Opening);
+  const [placed, body, flat] = [useActor(Placed), useActor(Body), useActor(Flat)];
+  const scenes = useScenes();
   useActorPool(PooledPool);
   useSystem(Shooter());
+  lab.pause = () => scenes.push("pause");
+  lab.back = () => scenes.back();
+  lab.spawnHeld = () => {
+    placed.spawn({ at: [3, 2, 1] });
+    body.spawn();
+    flat.spawn({ at: [3, 2] });
+  };
   onEnter(() => {
     opening.spawn({ at: [3, 2, 1] });
   });

@@ -103,3 +103,66 @@ for (const { physicsHz, url } of [
     });
   }
 }
+
+for (const { physicsHz, url, menu } of [
+  { physicsHz: 60, url: "http://127.0.0.1:4181/", menu: "enter" },
+  { physicsHz: 0, url: "http://127.0.0.1:4182/", menu: "enter" },
+  // Made after the poses of their picture: not drawn in it.
+  { physicsHz: 60, url: "http://127.0.0.1:4181/", menu: "update" },
+  { physicsHz: 0, url: "http://127.0.0.1:4182/", menu: "update" },
+] as const) {
+  test(`physicsHz ${physicsHz}: a mesh made in the ${menu} of a modal is drawn at its place from the next picture, while the menu is open and after`, async ({
+    page,
+  }) => {
+    const problems: string[] = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    await ownTheClock(page);
+    await page.goto(url);
+    await page.waitForFunction(() => window.rangeLab !== undefined, null, { polling: 50 });
+    const seen = await page.evaluate(async (where) => {
+      const lab = window.rangeLab;
+      const show = async (pictures: number): Promise<void> => {
+        for (let i = 0; i < pictures; i += 1) await window.showPicture?.(1000 / 60);
+      };
+      if (lab === undefined) return { ok: [], shots: [] };
+      for (let i = 0; i < 400 && lab.shots.length === 0; i += 1) await show(1);
+      await show(10);
+      lab.menu = where;
+      /** Run a scene change to its end, picture by picture. */
+      const change = async (run: (() => Promise<{ readonly ok: boolean }>) | undefined) => {
+        let ended: boolean | undefined;
+        void run?.().then(({ ok }) => {
+          ended = ok;
+        });
+        for (let i = 0; i < 100 && ended === undefined; i += 1) await show(1);
+        return ended;
+      };
+      const opened = await change(lab.pause);
+      await show(10);
+      const held = lab.picture;
+      const closed = await change(lab.back);
+      await show(10);
+      return {
+        ok: [opened, closed],
+        shots: lab.shots.slice(1).map(({ kind, born, draws }) => ({
+          kind,
+          first: (draws[0]?.[0] ?? Number.NaN) - born,
+          // Drawn in every picture from the first one: never hidden again.
+          missed: lab.picture - (draws[0]?.[0] ?? 0) + 1 - draws.length,
+          held: [...new Set(draws.filter(([at]) => at <= held).map(([, place]) => place))],
+          after: [...new Set(draws.filter(([at]) => at > held).map(([, place]) => place))],
+        })),
+      };
+    }, menu);
+    expect(seen.ok).toEqual([true, true]);
+    const at = (kind: string, place: string) => ({
+      kind,
+      first: 1,
+      missed: 0,
+      held: [place],
+      after: [place],
+    });
+    expect(seen.shots).toEqual([at("at", "3,2,1"), at("body", "3,2,1"), at("flat", "3,2,0")]);
+    expect(problems).toEqual([]);
+  });
+}

@@ -7,6 +7,14 @@ export interface RangeLab {
   picture: number;
   /** Set by the spec: the next `onUpdate` of the game spawns one actor of each kind. */
   shoot: boolean;
+  /** Set by the spec: where the pause menu spawns, in its `onEnter` or in its first update. */
+  menu: "enter" | "update";
+  /** Spawns a placed actor, a physics body and a 2D actor, owned by the scene below the menu. */
+  spawnHeld?: () => void;
+  /** Opens the pause menu, a modal: it holds the simulation. */
+  pause?: () => Promise<{ readonly ok: boolean }>;
+  /** Closes the pause menu. */
+  back?: () => Promise<{ readonly ok: boolean }>;
   /** One line per mesh: the picture it was made in, and where three.js drew it, picture by picture. */
   readonly shots: { kind: string; mesh: Mesh; born: number; draws: [number, string][] }[];
 }
@@ -17,7 +25,7 @@ declare global {
   }
 }
 
-export const lab: RangeLab = { picture: 0, shoot: false, shots: [] };
+export const lab: RangeLab = { picture: 0, shoot: false, menu: "enter", shots: [] };
 
 /** `onBeforeRender` runs when three.js draws the mesh: the world position it is drawn at. */
 export function noteDraws(kind: string, mesh: Mesh): void {
