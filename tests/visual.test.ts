@@ -3,7 +3,7 @@
 import { defineActor, useActor } from "#gwen/actor";
 import { getCurrentScope } from "@gwenjs/kit";
 import type { IGwenScope } from "@gwenjs/schema";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Mesh } from "../src/three.js";
 import type { Scene } from "../src/three.js";
 import { useBox } from "../src/visual.js";
@@ -85,6 +85,25 @@ describe("useBox", () => {
       if (object instanceof Mesh) tones.push(...object.geometry.getAttribute("tone").array);
     });
     expect(tones.slice(0, 4)).toEqual([1, 0, 0, 1]);
+  });
+
+  it("a look that cannot be painted leaves nothing in the scene, and gives its pose back", async () => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    // No type sees it: a look from a file, with no colour.
+    const broken: BoxLook = JSON.parse('{ "w": 1, "h": 1 }');
+    const Broken = defineActor("VisualBroken", () => {
+      useBox(broken);
+    });
+    await engine.use(Broken.plugin);
+    const poses = engine.inject("transform:2d");
+    const track = vi.spyOn(poses, "track");
+    const release = vi.spyOn(poses, "release");
+    expect(() => engine.run(() => useActor(Broken).spawn())).toThrow();
+    expect(engine.inject("renderer:three").scene.children).toEqual([]);
+    const taken = track.mock.results.map(({ value }) => value);
+    expect(release.mock.calls.map(([ref]) => ref)).toEqual(taken);
   });
 
   it("a box is not drawn while the scope of its actor is paused", async () => {
