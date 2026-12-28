@@ -117,7 +117,7 @@ The class of every error of the plugin. Its `docsUrl` points at the anchor of it
 
 ## The visual entry
 
-`@gwenjs/renderer-three/visual` draws the boxes of a 2D game. Call `useBox(look)` in the factory of an actor: outside of one it throws `CORE:OUTSIDE_ACTOR_CONTEXT`. The box follows the place, the rotation and the scale of the actor; with no transform it stands at (0, 0). `order` is any number: higher is in front, and for equal orders the box made last is in front. All the boxes of one order are one draw call. The entry also exports the types `BoxLook`, `HexColor`, `VisualHandle` and `VisualStyle`.
+`@gwenjs/renderer-three/visual` draws the boxes of a 2D game. Call `useBox(look)` in the factory of an actor: outside of one it throws `CORE:OUTSIDE_ACTOR_CONTEXT`. The box follows the place, the rotation and the scale of the actor; with no transform it stands at (0, 0). `order` is any number: higher is in front, and for equal orders the box made last is in front. All the boxes of one order are one draw call. Your own object goes between two orders with its `renderOrder`, and `transparent: true` on its material: three.js draws an opaque object before all the boxes. Not done yet: `round`, hiding the box of an actor that sleeps or waits in its pool, and drawing with no active camera. The entry also exports the types `BoxLook`, `HexColor`, `VisualHandle` and `VisualStyle`.
 
 ## Module
 
