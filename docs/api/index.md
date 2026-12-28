@@ -140,4 +140,4 @@ The box follows the actor: place, rotation and scale. With no transform it stand
 
 ## Module
 
-`@gwenjs/renderer-three/module` exports the module as `default`. `rendererThree({ ... })` in `modules` of `gwen.config.ts` adds `ThreeRendererPlugin` to the app with those options, and auto-imports `useThree` and `useThreeObject`.
+`@gwenjs/renderer-three/module` exports the module as `default`. `rendererThree({ ... })` in `modules` of `gwen.config.ts` adds `ThreeRendererPlugin` to the app with those options, and auto-imports `useThree` and `useThreeObject`. It also implements `#gwen/visual` with [the visual entry](#the-visual-entry): see [2D game on three.js](./../guide/2d-game.md).

@@ -140,4 +140,4 @@ La boîte suit l'acteur : place, rotation et échelle. Sans transform, elle est 
 
 ## Module
 
-`@gwenjs/renderer-three/module` exporte le module en `default`. `rendererThree({ ... })` dans `modules` de `gwen.config.ts` ajoute `ThreeRendererPlugin` à l'application avec ces options, et importe `useThree` et `useThreeObject` automatiquement.
+`@gwenjs/renderer-three/module` exporte le module en `default`. `rendererThree({ ... })` dans `modules` de `gwen.config.ts` ajoute `ThreeRendererPlugin` à l'application avec ces options, et importe `useThree` et `useThreeObject` automatiquement. Il implémente aussi `#gwen/visual` avec [l'entrée visual](#l-entree-visual) : voir [Jeu 2D sur three.js](./../guide/2d-game.md).
