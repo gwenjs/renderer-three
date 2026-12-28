@@ -117,7 +117,7 @@ The class of every error of the plugin. Its `docsUrl` points at the anchor of it
 
 ## The visual entry {#the-visual-entry}
 
-`@gwenjs/renderer-three/visual` draws the boxes of a 2D game: `useBox(look)`, called in the factory of an actor. Outside of one it throws `CORE:OUTSIDE_ACTOR_CONTEXT` naming `useBox`. The entry also exports the types `BoxLook`, `HexColor`, `VisualHandle` and `VisualStyle`.
+`@gwenjs/renderer-three/visual` draws the boxes of a 2D game: `useBox(look)`, called in the factory of an actor. Outside of one it throws `CORE:OUTSIDE_ACTOR_CONTEXT` naming `useBox`. In development, a colour that is not `#rgb` or `#rrggbb` throws `RENDERER:COLOR_INVALID`. The entry also exports the types `BoxLook`, `HexColor`, `VisualHandle` and `VisualStyle`.
 
 ```ts
 import { defineActor, useTransform } from "@gwenjs/core/actor";

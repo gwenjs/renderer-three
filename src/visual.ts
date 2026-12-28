@@ -7,6 +7,7 @@ import { onDisable, onEnable, useEntityId } from "#gwen/actor";
 import { onCleanup } from "#gwen/core";
 import { useService } from "#gwen/system";
 import { getCurrentScope } from "@gwenjs/kit";
+import { checkHexColor } from "@gwenjs/renderer-core";
 import type { HexColor, VisualEntry, VisualStyle } from "@gwenjs/schema";
 import "./augment.js";
 import { looksOf } from "./looks.js";
@@ -31,7 +32,7 @@ function rgbOf(hex: HexColor): [r: number, g: number, b: number] {
 
 /** What draws one kind of look. */
 interface Kind<L extends VisualStyle> {
-  /** A copy that shares nothing with the object of the game. */
+  /** Refuse a wrong look, and copy it: it shares nothing with the object of the game. */
   copy(look: L): L;
   /** What the look puts in its rectangle. */
   paint(now: L): Paint;
@@ -101,7 +102,10 @@ function useLook<L extends VisualStyle>(
 }
 
 const BOX: Kind<Box> = {
-  copy: ({ anchor: [x, y] = [0.5, 0.5], ...look }) => ({ ...look, anchor: [x, y] }),
+  copy({ anchor: [x, y] = [0.5, 0.5], ...look }) {
+    checkHexColor(look.color);
+    return { ...look, anchor: [x, y] };
+  },
   paint: ({ w, h, color, opacity = 1, round }) => ({
     size: [w, h],
     tone: [...rgbOf(color), opacity],
