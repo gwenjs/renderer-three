@@ -1,3 +1,4 @@
+import path from "node:path";
 import { defineConfig } from "@playwright/test";
 import e2e from "../e2e/playwright.config.js";
 
@@ -11,7 +12,7 @@ export default defineConfig({
   use: { ...e2e.use, baseURL: "http://127.0.0.1:4186" },
   webServer: {
     command: "node scripts/e2e-garage.mjs app-2d-family 4186",
-    cwd: new URL("../..", import.meta.url).pathname,
+    cwd: path.resolve(import.meta.dirname, "../.."),
     url: "http://127.0.0.1:4186/",
     timeout: 120_000,
     reuseExistingServer: false,
