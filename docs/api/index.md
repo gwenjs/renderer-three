@@ -133,7 +133,7 @@ export const Crate = defineActor("Crate", () => {
 The box follows the actor: place, rotation and scale. With no transform it stands at (0, 0). `order` is any number, 0 by default: higher is in front, and for equal orders the box made last is in front. A box is not drawn while the scene of its actor sleeps, nor while its actor waits in its pool.
 
 - `round: true` draws the ellipse of the box.
-- With no active camera, the boxes are drawn as from a camera at (0, 0) and zoom 1, in every viewport.
+- A viewport with no active camera is drawn as from a camera at (0, 0) and zoom 1.
 - All the boxes of one order are one mesh, so one draw call. Use few different orders.
 - To draw your own object between two orders, set its `renderOrder`, and `transparent: true` on its material. An opaque object is always behind the boxes.
 - In a 2D view y goes down, so three.js sees the back of your faces: use `side: DoubleSide`.

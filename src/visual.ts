@@ -22,6 +22,12 @@ interface Box extends VisualStyle {
   readonly round?: boolean;
 }
 
+/** A copy that shares nothing with the object of the game. */
+const copyOf = ({ anchor: [x, y] = [0.5, 0.5], ...look }: Box): Box => ({
+  ...look,
+  anchor: [x, y],
+});
+
 /** `#rgb` or `#rrggbb` as three numbers from 0 to 1. */
 function rgbOf(hex: HexColor): [r: number, g: number, b: number] {
   const long = hex.length === 4 ? hex.replace(/\w/g, "$&$&") : hex;
@@ -39,7 +45,7 @@ export const useBox: VisualEntry["useBox"] = (look) => {
     useService("screenService"),
   );
   const scope = getCurrentScope();
-  let now: Box = { ...look };
+  let now = copyOf(look);
   let ended = false;
   /** Paused, as in its pool. The state of the scope does not say it while a modal covers the scene. */
   let parked = scope?.state === "dormant";
@@ -81,7 +87,7 @@ export const useBox: VisualEntry["useBox"] = (look) => {
   });
   return {
     set(change) {
-      now = { ...now, ...change };
+      now = copyOf({ ...now, ...change });
       write();
     },
   };

@@ -10,7 +10,9 @@ The renderer lives inside the plugin of one engine: two engines on one page have
 
 At each `engine:render` the renderer draws once per active camera view. Each view has its own viewport and scissor. The backing store of the canvas is the CSS size times the device pixel ratio; the renderer's own pixel ratio stays at 1.
 
-With no active camera the canvas is cleared and nothing is drawn. A game that calls `useBox` of [the visual entry](./../api/index.md#the-visual-entry) is drawn from (0, 0) at zoom 1. In a development build, if the scene holds something to draw, one warning is logged per mount: `The three.js renderer has objects to draw but no active camera view.` A production build logs nothing.
+With no active camera the canvas is cleared and nothing is drawn. In a development build, if the scene holds something to draw, one warning is logged per mount: `The three.js renderer has objects to draw but no active camera view.` A production build logs nothing.
+
+Once a game has called `useBox` of [the visual entry](./../api/index.md#the-visual-entry), each viewport with no active camera is drawn from (0, 0) at zoom 1, without the warning.
 
 ## No WebGL2
 

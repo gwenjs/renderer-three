@@ -5,7 +5,7 @@ import type { ThreeRendererService } from "./types.js";
 /** How far in front of and behind the actors the flat view sees, as the camera of `@gwenjs/camera2d`. */
 const DEPTH = 1000;
 
-/** While no camera is active, draw each viewport from (0, 0) at zoom 1, with y down. */
+/** Draw each viewport that no active camera sees from (0, 0) at zoom 1, with y down. */
 export function drawWithoutCamera(
   service: ThreeRendererService,
   viewports: ViewportStore,
@@ -29,9 +29,10 @@ export function drawWithoutCamera(
   const views: RenderView[] = [];
   const draw = service.renderViews;
   service.renderViews = (seen, alpha) => {
-    if (seen.length > 0) return draw(seen, alpha);
     views.length = 0;
+    for (const view of seen) views.push(view);
     for (const { id, region } of viewports.getAll().values()) {
+      if (seen.some((view) => view.viewportId === id)) continue;
       const { pixels, dpr } = screen.getOrCreateInfo(id);
       const { width, height } = pixels;
       if (width <= 0 || height <= 0) continue;
