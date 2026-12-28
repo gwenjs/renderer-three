@@ -41,6 +41,7 @@ describe("a game that imports the package and lists no module", () => {
     ["@gwenjs/renderer-three", "{ useThree }"],
     ["@gwenjs/renderer-three/module", "rendererThree"],
     ["@gwenjs/renderer-three/three", "{ Mesh }"],
+    ["@gwenjs/renderer-three/visual", "{ useBox }"],
   ])(
     "an empty game that imports %s and does not use it is the empty game",
     async (entry, name) => {
