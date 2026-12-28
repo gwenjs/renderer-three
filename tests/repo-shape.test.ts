@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -65,8 +66,8 @@ describe("repository shape", () => {
 
   it("devDependencies pin the stack packages to one exact version", () => {
     const dev = section(readJson("package.json"), "devDependencies");
-    // `camera-core`, `math` and `physics-core` come with the others. They are named too: the CI moves
-    // the named packages to another stack, and pnpm keeps the locked version of a peer that is not.
+    // The CI moves the named packages to another stack, and pnpm keeps the locked version of a peer
+    // that is not named: so `math` and `physics-core` are here, and `camera-core` to be safe.
     const stack = [
       "@gwenjs/app",
       "@gwenjs/camera-core",
@@ -86,6 +87,20 @@ describe("repository shape", () => {
       expect(spec, name).toMatch(STACK_PIN);
     }
     expect(new Set(stack.map((name) => dev[name])).size).toBe(1);
+  });
+
+  it("devDependencies name every @gwenjs package of the committed lockfile", () => {
+    // Not the file on disk: the CI has moved it to another stack, which may hold a new package.
+    const lockfile = execFileSync("git", ["show", "HEAD:pnpm-lock.yaml"], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    const locked = new Set(
+      [...lockfile.matchAll(/^  '(@gwenjs\/[^@]+)@/gm)].map(([, name]) => name),
+    );
+    expect(locked).toContain("@gwenjs/core");
+    const dev = section(readJson("package.json"), "devDependencies");
+    expect([...locked].filter((name) => name === undefined || !(name in dev))).toEqual([]);
   });
 
   it("gwen manifest declares a plugin that provides renderer:three", () => {
