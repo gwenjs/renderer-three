@@ -145,10 +145,13 @@ Une boîte ou une image suit l'acteur : place, rotation et échelle. Sans transf
 - Sans `w` ni `h`, une unité vaut un pixel de la partie. Avec un seul des deux, l'autre garde le rapport. `set({ frame })` recalcule un côté que vous n'avez jamais donné.
 - `repeat: [w, h]` remplit la boîte de copies de la partie, chacune de cette taille. La première est en haut à gauche de la boîte, et les dernières sont coupées à ses bords. Un côté de la boîte que vous ne donnez pas est celui d'une copie.
 - `flipX` et `flipY` retournent toute la boîte, copies comprises, et ne la déplacent pas.
+- `tint` multiplie les valeurs du fichier, comme le fait CSS. `undefined` l'enlève.
 - Une partie ne prend jamais la couleur de sa voisine dans le fichier. Le filtre est linéaire ; `pixelated: true` garde des pixels nets, pour la vie du look.
 - Rien n'est dessiné avant l'arrivée du fichier, ni après `set({ image })` vers un fichier qui n'est pas encore là. Quand il arrive, l'image a le look de ce moment.
+- Un fichier qui ne charge pas ne dessine rien et arrive une seule fois sur `engine.errors` avec `RENDERER:IMAGE_LOAD_FAILED`, quel que soit le nombre d'acteurs.
+- Un fichier d'une autre origine a besoin de `Access-Control-Allow-Origin` de son serveur.
 
-`preloadImage(image)` charge le fichier avant qu'un look le demande, et rejette avec `RENDERER:IMAGE_LOAD_FAILED` quand il ne charge pas. Appelez-la là où le moteur est actif : dans une scène, un système ou un plugin. Chaque fichier est une texture, libérée à l'arrêt du moteur.
+`preloadImage(image)` charge le fichier avant qu'un look le demande, et rejette avec le même code. Appelez-la là où le moteur est actif : dans une scène, un système ou un plugin. Chaque fichier est une texture, libérée à l'arrêt du moteur.
 
 ## Module
 

@@ -28,7 +28,8 @@ Attach one object per actor, or detach it from the other actor first.
 |---|---|
 | `CORE:OUTSIDE_ACTOR_CONTEXT` | `useThree` was called outside an actor factory. |
 | `CORE:PLUGIN_NOT_FOUND` | `useThree` was called and no plugin provides `renderer:three`. |
-| `RENDERER:COLOR_INVALID` | In development, `useBox` or its `set` received a colour that is not `#rgb` or `#rrggbb`. |
+| `RENDERER:COLOR_INVALID` | In development, `useBox`, `useImage` or their `set` received a colour that is not `#rgb` or `#rrggbb`. |
+| `RENDERER:IMAGE_LOAD_FAILED` | On `engine.errors`, or from `preloadImage`: the file of a picture does not load. |
 | `RENDERER:SURFACE_INVALID` | `layers` holds more than one world layer. |
 | `RENDERER:UNKNOWN_LAYER` | `getLayerElement` received a name that is not a layer. |
 
