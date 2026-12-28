@@ -1,18 +1,29 @@
 # 2D game on three.js
 
-A 2D game draws its boxes with `useBox`. The module of this package gives it on three.js:
+A 2D game draws its boxes with `useBox`. The module of this package gives it on three.js. Here the texts stay on HTML, with `@gwenjs/renderer-html`:
 
 ```ts
 import { defineConfig } from "@gwenjs/app";
+import rendererHtml from "@gwenjs/renderer-html/module";
 import rendererThree from "@gwenjs/renderer-three/module";
 
 export default defineConfig({
-  modules: [rendererThree({ clearColor: 0x87ceeb })],
+  modules: [
+    rendererThree({ clearColor: 0x87ceeb }),
+    rendererHtml({ layers: { main: { order: 1 } } }),
+  ],
   contracts: { visual: "@gwenjs/renderer-three" },
 });
 ```
 
-The build links `#gwen/visual` to this package. `contracts` is needed only when another module of the project, such as `@gwenjs/renderer-html`, implements the entry too. So a kit or a game that imports `useBox` from `#gwen/visual` changes renderer with that one line, and texts can stay on HTML.
+The build links `#gwen/visual` to this package. A kit or a game that imports `useBox` from `#gwen/visual` changes renderer here, not in its actors. With both renderers, two lines are needed:
+
+- `contracts`: both implement the entry, so the game chooses.
+- `order: 1`: both have a layer of order 0, and two layers of the same order stop the start with `RENDERER:LAYER_ORDER_CONFLICT`. The HTML goes in front of the canvas.
+
+A game with this renderer alone needs neither.
+
+`useImage` and `preloadImage` are not in this renderer yet: a game does not build when one of its files, or of its packages, imports them.
 
 ## Draw an actor
 
