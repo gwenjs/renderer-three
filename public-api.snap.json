@@ -24,7 +24,9 @@
     "values": [
       "default"
     ],
-    "types": []
+    "types": [
+      "ThreeRendererModuleOptions"
+    ]
   },
   "./three": {
     "values": [
