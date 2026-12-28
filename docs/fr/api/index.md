@@ -115,9 +115,28 @@ L'union des trois valeurs de `RendererThreeErrorCodes`.
 
 La classe de toutes les erreurs du plugin. Son `docsUrl` pointe vers l'ancre de son code sur [la page des erreurs](./errors.md).
 
-## L'entrée visual
+## L'entrée visual {#l-entree-visual}
 
-`@gwenjs/renderer-three/visual` dessine les boîtes d'un jeu 2D. Appelez `useBox(look)` dans la factory d'un acteur : en dehors, il lève `CORE:OUTSIDE_ACTOR_CONTEXT`. La boîte suit la place, la rotation et l'échelle de l'acteur ; sans transform, elle est en (0, 0). `order` est un nombre quelconque : le plus haut est devant, et à ordre égal la dernière boîte créée est devant. Toutes les boîtes d'un même ordre sont un seul appel de dessin. Votre propre objet se place entre deux ordres avec son `renderOrder`, et `transparent: true` sur son matériau : three.js dessine un objet opaque avant toutes les boîtes. Pas encore fait : `round`, cacher la boîte d'un acteur qui dort ou attend dans son pool, et dessiner sans caméra active. L'entrée exporte aussi les types `BoxLook`, `HexColor`, `VisualHandle` et `VisualStyle`.
+`@gwenjs/renderer-three/visual` dessine les boîtes d'un jeu 2D : `useBox(look)`, appelé dans la factory d'un acteur. En dehors, il lève `CORE:OUTSIDE_ACTOR_CONTEXT` qui nomme `useBox`. L'entrée exporte aussi les types `BoxLook`, `HexColor`, `VisualHandle` et `VisualStyle`.
+
+```ts
+import { defineActor, useTransform } from "@gwenjs/core/actor";
+import { useBox } from "@gwenjs/renderer-three/visual";
+
+export const Crate = defineActor("Crate", () => {
+  useTransform();
+  const body = useBox({ w: 40, h: 20, color: "#c5a", anchor: [0.5, 1] });
+  return { hit: () => body.set({ color: "#f00" }) };
+});
+```
+
+La boîte suit l'acteur : place, rotation et échelle. Sans transform, elle est en (0, 0). `order` est un nombre quelconque, 0 par défaut : le plus haut est devant, et à ordre égal la dernière boîte créée est devant. Une boîte n'est pas dessinée tant que la scène de son acteur dort, ni tant que son acteur attend dans son pool.
+
+- `round: true` dessine l'ellipse de la boîte.
+- Sans caméra active, les boîtes sont dessinées comme depuis une caméra en (0, 0) et au zoom 1, dans chaque viewport.
+- Toutes les boîtes d'un même ordre sont un seul mesh, donc un seul appel de dessin. Utilisez peu d'ordres différents.
+- Pour dessiner votre objet entre deux ordres, donnez-lui un `renderOrder`, et `transparent: true` à son matériau. Un objet opaque est toujours derrière les boîtes.
+- Dans une vue 2D, y descend, donc three.js voit le dos de vos faces : utilisez `side: DoubleSide`.
 
 ## Module
 

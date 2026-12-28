@@ -115,9 +115,28 @@ The union of the three values of `RendererThreeErrorCodes`.
 
 The class of every error of the plugin. Its `docsUrl` points at the anchor of its code on [the errors page](./errors.md).
 
-## The visual entry
+## The visual entry {#the-visual-entry}
 
-`@gwenjs/renderer-three/visual` draws the boxes of a 2D game. Call `useBox(look)` in the factory of an actor: outside of one it throws `CORE:OUTSIDE_ACTOR_CONTEXT`. The box follows the place, the rotation and the scale of the actor; with no transform it stands at (0, 0). `order` is any number: higher is in front, and for equal orders the box made last is in front. All the boxes of one order are one draw call. Your own object goes between two orders with its `renderOrder`, and `transparent: true` on its material: three.js draws an opaque object before all the boxes. Not done yet: `round`, hiding the box of an actor that sleeps or waits in its pool, and drawing with no active camera. The entry also exports the types `BoxLook`, `HexColor`, `VisualHandle` and `VisualStyle`.
+`@gwenjs/renderer-three/visual` draws the boxes of a 2D game: `useBox(look)`, called in the factory of an actor. Outside of one it throws `CORE:OUTSIDE_ACTOR_CONTEXT` naming `useBox`. The entry also exports the types `BoxLook`, `HexColor`, `VisualHandle` and `VisualStyle`.
+
+```ts
+import { defineActor, useTransform } from "@gwenjs/core/actor";
+import { useBox } from "@gwenjs/renderer-three/visual";
+
+export const Crate = defineActor("Crate", () => {
+  useTransform();
+  const body = useBox({ w: 40, h: 20, color: "#c5a", anchor: [0.5, 1] });
+  return { hit: () => body.set({ color: "#f00" }) };
+});
+```
+
+The box follows the actor: place, rotation and scale. With no transform it stands at (0, 0). `order` is any number, 0 by default: higher is in front, and for equal orders the box made last is in front. A box is not drawn while the scene of its actor sleeps, nor while its actor waits in its pool.
+
+- `round: true` draws the ellipse of the box.
+- With no active camera, the boxes are drawn as from a camera at (0, 0) and zoom 1, in every viewport.
+- All the boxes of one order are one mesh, so one draw call. Use few different orders.
+- To draw your own object between two orders, set its `renderOrder`, and `transparent: true` on its material. An opaque object is always behind the boxes.
+- In a 2D view y goes down, so three.js sees the back of your faces: use `side: DoubleSide`.
 
 ## Module
 
