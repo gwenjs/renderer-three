@@ -348,6 +348,19 @@ describe("while the simulation is held, no pose can come", () => {
   const SHORT = 1 / 144;
   const ORIGIN = "0,0,0";
 
+  /**
+   * Temporary, until gwen#2007 is in every gwen build: an actor made in a hold has its own place from the next
+   * picture, before that it stayed at the origin for the whole hold. Every look is one of the two, and never the
+   * origin after the place.
+   */
+  function expectOriginThenPlace(looks: readonly string[]): void {
+    const first = looks.indexOf(PLACE);
+    expect(looks).toEqual(looks.map((_, at) => (first === -1 || at < first ? ORIGIN : PLACE)));
+  }
+
+  /** Temporary (gwen#2007): the look after the release. Placed in the hold, it stays; if not, it waits hidden. */
+  const lookAfter = (held: string): string => (held === PLACE ? PLACE : HIDDEN);
+
   it.each([60, 0])(
     "physicsHz %i, spawned in the onEnter of a modal: drawn as before while it is open, never at the origin after",
     async (physicsHz) => {
@@ -364,7 +377,7 @@ describe("while the simulation is held, no pose can come", () => {
       await startOn(session, Play, Pause);
       expect((await engine.run(() => useScenes()).push("Pause")).ok).toBe(true);
       const open = [await picture(object, SHORT), await picture(object, STEP)];
-      expect(open).toEqual([ORIGIN, ORIGIN]);
+      expectOriginThenPlace(open);
       expect((await engine.run(() => useScenes()).back()).ok).toBe(true);
       const after: string[] = [];
       for (let i = 0; i < 6; i += 1) after.push(await picture(object, SHORT));
@@ -378,9 +391,10 @@ describe("while the simulation is held, no pose can come", () => {
     spawn(session, { object });
     expect(await picture(object)).toBe(HIDDEN);
     const release = session.handle.engine.time.holdSimulation();
-    expect(await picture(object, STEP)).toBe(ORIGIN);
+    const held = await picture(object, STEP);
+    expectOriginThenPlace([held]);
     release();
-    expect([await picture(object), await picture(object, STEP)]).toEqual([HIDDEN, PLACE]);
+    expect([await picture(object), await picture(object, STEP)]).toEqual([lookAfter(held), PLACE]);
   });
 
   it("a hold that starts and ends between two pictures changes nothing", async () => {
@@ -399,10 +413,12 @@ describe("while the simulation is held, no pose can come", () => {
       const object = new Object3D();
       const release = time.holdSimulation();
       spawn(session, { object });
-      expect(await picture(object, STEP)).toBe(ORIGIN);
-      // The pass that releases began held: it commits nothing, its picture has no pose.
+      const held = await picture(object, STEP);
+      expectOriginThenPlace([held]);
+      // The pass that releases began held: it commits nothing, its picture has no new pose.
       inUpdate(session, release);
-      expect([await picture(object, STEP), await picture(object, STEP)]).toEqual([HIDDEN, PLACE]);
+      const after = [await picture(object, STEP), await picture(object, STEP)];
+      expect(after).toEqual([lookAfter(held), PLACE]);
       const other = new Object3D();
       inUpdate(session, () => {
         spawn(session, { object: other });
