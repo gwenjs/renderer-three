@@ -133,7 +133,7 @@ export const Crate = defineActor("Crate", () => {
 La boîte suit l'acteur : place, rotation et échelle. Sans transform, elle est en (0, 0). `order` est un nombre quelconque, 0 par défaut : le plus haut est devant, et à ordre égal la dernière boîte créée est devant. Une boîte n'est pas dessinée tant que la scène de son acteur dort, ni tant que son acteur attend dans son pool.
 
 - `round: true` dessine l'ellipse de la boîte.
-- Sans caméra active, les boîtes sont dessinées comme depuis une caméra en (0, 0) et au zoom 1, dans chaque viewport.
+- Un viewport sans caméra active est dessiné comme depuis une caméra en (0, 0) et au zoom 1.
 - Toutes les boîtes d'un même ordre sont un seul mesh, donc un seul appel de dessin. Utilisez peu d'ordres différents.
 - Pour dessiner votre objet entre deux ordres, donnez-lui un `renderOrder`, et `transparent: true` à son matériau. Un objet opaque est toujours derrière les boîtes.
 - Dans une vue 2D, y descend, donc three.js voit le dos de vos faces : utilisez `side: DoubleSide`.

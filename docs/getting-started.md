@@ -24,7 +24,7 @@ export default defineConfig({
 
 ## What the plugin needs
 
-The plugin requires three engine services: `layerManager` (the render host, installed by the GWEN app), `transform:2d` and `transform:3d` (provided by the core). It draws what the active cameras see, so the game needs a camera that writes a state for a viewport. With no active camera the canvas is cleared and nothing is drawn.
+The plugin requires three engine services: `layerManager` (the render host, installed by the GWEN app), `transform:2d` and `transform:3d` (provided by the core). It draws what the active cameras see, so the game needs a camera that writes a state for a viewport. With no active camera the canvas is cleared and nothing is drawn, unless the game draws with `useBox`: see [canvas and lifecycle](./guide/lifecycle.md).
 
 ## Attach a mesh to an actor
 

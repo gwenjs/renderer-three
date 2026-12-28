@@ -24,7 +24,7 @@ export default defineConfig({
 
 ## Ce dont le plugin a besoin
 
-Le plugin exige trois services du moteur : `layerManager` (l'hôte de rendu, installé par l'application GWEN), `transform:2d` et `transform:3d` (fournis par le cœur). Il dessine ce que voient les caméras actives : le jeu a donc besoin d'une caméra qui écrit un état pour un viewport. Sans caméra active, le canvas est effacé et rien n'est dessiné.
+Le plugin exige trois services du moteur : `layerManager` (l'hôte de rendu, installé par l'application GWEN), `transform:2d` et `transform:3d` (fournis par le cœur). Il dessine ce que voient les caméras actives : le jeu a donc besoin d'une caméra qui écrit un état pour un viewport. Sans caméra active, le canvas est effacé et rien n'est dessiné, sauf si le jeu dessine avec `useBox` : voir [canvas et cycle de vie](./guide/lifecycle.md).
 
 ## Attacher un mesh à un acteur
 

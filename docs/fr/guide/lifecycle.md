@@ -10,7 +10,9 @@ Le renderer vit dans le plugin d'un seul moteur : deux moteurs dans une page ont
 
 À chaque `engine:render`, le renderer dessine une fois par vue de caméra active. Chaque vue a son propre viewport et son propre scissor. Le tampon du canvas fait la taille CSS multipliée par le ratio de pixels de l'appareil ; le ratio de pixels du renderer reste à 1.
 
-Sans caméra active, le canvas est effacé et rien n'est dessiné. Un jeu qui appelle `useBox` de [l'entrée visual](./../api/index.md#l-entree-visual) est dessiné depuis (0, 0) au zoom 1. Dans un build de développement, si la scène contient quelque chose à dessiner, un avertissement est journalisé par montage : `The three.js renderer has objects to draw but no active camera view.` Un build de production ne journalise rien.
+Sans caméra active, le canvas est effacé et rien n'est dessiné. Dans un build de développement, si la scène contient quelque chose à dessiner, un avertissement est journalisé par montage : `The three.js renderer has objects to draw but no active camera view.` Un build de production ne journalise rien.
+
+Dès qu'un jeu a appelé `useBox` de [l'entrée visual](./../api/index.md#l-entree-visual), chaque viewport sans caméra active est dessiné depuis (0, 0) au zoom 1, sans l'avertissement.
 
 ## Pas de WebGL2
 
