@@ -1,8 +1,10 @@
 import type {
   EntityId,
+  ScreenInfoStore,
   TransformReader2D,
   TransformRef2D,
   TransformSample2D,
+  ViewportStore,
 } from "@gwenjs/schema";
 import {
   BufferAttribute,
@@ -14,6 +16,7 @@ import {
   ShaderMaterial,
   Sphere,
 } from "three";
+import { drawWithoutCamera } from "./flat-views.js";
 import type { ThreeRendererService } from "./types.js";
 
 /** One look as it is drawn: a rectangle around the place of its actor. */
@@ -28,6 +31,7 @@ export interface Quad {
   sides: readonly [x0: number, y0: number, x1: number, y1: number];
   /** Red, green, blue and opacity, from 0 to 1. */
   tone: readonly [r: number, g: number, b: number, a: number];
+  round: boolean;
 }
 
 /** The looks of one order: one mesh, so one draw call. */
@@ -37,9 +41,10 @@ interface Batch {
   readonly quads: Quad[];
   place: BufferAttribute;
   tone: BufferAttribute;
+  spot: BufferAttribute;
   /** How many quads the buffers hold. */
   room: number;
-  /** A quad came, left or changed: the colours are written again. */
+  /** A quad came, left or changed: its colour and its shape are written again. */
   stale: boolean;
 }
 
@@ -58,9 +63,12 @@ const FIRST_ROOM = 64;
 /** Colours are mixed as CSS mixes them: no change to linear light, before or after. */
 function createMaterial(): ShaderMaterial {
   return new ShaderMaterial({
-    vertexShader: `attribute vec4 tone; varying vec4 vTone;
-void main() { vTone = tone; gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, 0., 1.); }`,
-    fragmentShader: `varying vec4 vTone; void main() { gl_FragColor = vTone; }`,
+    vertexShader: `attribute vec4 tone; attribute vec3 spot; varying vec4 vTone; varying vec3 vSpot;
+void main() { vTone = tone; vSpot = spot; gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, 0., 1.); }`,
+    // `spot` goes from -1 to 1 in the box. Its z is 1 for an ellipse, whose edge is one pixel soft.
+    fragmentShader: `varying vec4 vTone; varying vec3 vSpot;
+void main() { float d = length(vSpot.xy); float inside = clamp(.5 + (1. - d) / max(fwidth(d), 1e-6), 0., 1.);
+gl_FragColor = vec4(vTone.rgb, vTone.a * mix(1., inside, vSpot.z)); }`,
     transparent: true,
     depthTest: false,
     depthWrite: false,
@@ -80,6 +88,7 @@ function grow(batch: Batch, room: number): void {
   batch.stale = true;
   geometry.setAttribute("position", (batch.place = buffer(room, 2)));
   geometry.setAttribute("tone", (batch.tone = buffer(room, 4)));
+  geometry.setAttribute("spot", (batch.spot = buffer(room, 3)));
   const index = new Uint32Array(room * 6);
   for (let i = 0; i < room; i += 1) {
     const v = i * 4;
@@ -99,7 +108,7 @@ function upload(attribute: BufferAttribute, quads: number): void {
 function write(batch: Batch, poses: TransformReader2D, at: TransformSample2D): void {
   const { quads } = batch;
   if (quads.length > batch.room) grow(batch, Math.max(FIRST_ROOM, quads.length * 2));
-  const { place, tone } = batch;
+  const { place, tone, spot } = batch;
   let v = 0;
   for (const quad of quads) {
     const [x0, y0, x1, y1] = quad.sides;
@@ -117,12 +126,17 @@ function write(batch: Batch, poses: TransformReader2D, at: TransformSample2D): v
       const y = (corner & 2 ? y1 : y0) * at.scaleY;
       // Four corners at one place draw nothing.
       place.setXY(v, seen ? at.x + x * cos - y * sin : 0, seen ? at.y + x * sin + y * cos : 0);
-      if (batch.stale) tone.setXYZW(v, quad.tone[0], quad.tone[1], quad.tone[2], quad.tone[3]);
+      if (!batch.stale) continue;
+      tone.setXYZW(v, quad.tone[0], quad.tone[1], quad.tone[2], quad.tone[3]);
+      spot.setXYZ(v, corner & 1 ? 1 : -1, corner & 2 ? 1 : -1, quad.round ? 1 : 0);
     }
   }
   batch.mesh.geometry.setDrawRange(0, quads.length * 6);
   upload(place, quads.length);
-  if (batch.stale) upload(tone, quads.length);
+  if (batch.stale) {
+    upload(tone, quads.length);
+    upload(spot, quads.length);
+  }
   batch.stale = false;
 }
 
@@ -148,7 +162,7 @@ function createLooks(service: ThreeRendererService, poses: TransformReader2D): L
     // Not an object of the game: a `Raycaster` does not hit it.
     mesh.raycast = () => {};
     const none = buffer(0, 2);
-    return { mesh, quads: [], place: none, tone: none, room: 0, stale: true };
+    return { mesh, quads: [], place: none, tone: none, spot: none, room: 0, stale: true };
   };
   const batchOf = (order: number): Batch => {
     const found = batches.get(order);
@@ -202,11 +216,17 @@ function createLooks(service: ThreeRendererService, poses: TransformReader2D): L
 
 const looks = /* @__PURE__ */ new WeakMap<ThreeRendererService, Looks>();
 
-/** The looks of `service`, made with the first one. */
-export function looksOf(service: ThreeRendererService, poses: TransformReader2D): Looks {
+/** The looks of `service`, made with the first one. From then on it draws with no camera too. */
+export function looksOf(
+  service: ThreeRendererService,
+  poses: TransformReader2D,
+  viewports: ViewportStore,
+  screen: ScreenInfoStore,
+): Looks {
   const found = looks.get(service);
   if (found !== undefined) return found;
   const made = createLooks(service, poses);
+  drawWithoutCamera(service, viewports, screen);
   looks.set(service, made);
   return made;
 }
