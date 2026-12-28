@@ -414,3 +414,19 @@ test("each viewport with no camera is drawn from (0, 0), whatever the others hav
   await call(page, "look", 100);
   expect(await colours(page, [[-420, 0], ...at])).toEqual([GREEN, BACK, GREEN, GREEN, BACK, BACK]);
 });
+
+test("a small viewport with a camera stays in front of a full one that has none", async ({
+  page,
+}) => {
+  await page.goto("http://127.0.0.1:4183/?bare");
+  await page.waitForFunction(() => window.boardLab?.stop !== undefined);
+  await add(page, { looks: [{ w: 40, h: 20, color: GREEN }] });
+  await call(page, "minimap");
+  // Its centre is at (512, -288) from the middle of the screen.
+  const at = [
+    [0, 0],
+    [512, -288],
+    [512, -270],
+  ] as const;
+  expect(await colours(page, at)).toEqual([GREEN, GREEN, BACK]);
+});
