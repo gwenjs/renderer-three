@@ -30,9 +30,11 @@ export function drawWithoutCamera(
   const draw = service.renderViews;
   service.renderViews = (seen, alpha) => {
     views.length = 0;
-    for (const view of seen) views.push(view);
     for (const { id, region } of viewports.getAll().values()) {
-      if (seen.some((view) => view.viewportId === id)) continue;
+      // In the order of the viewports: a small one over a big one is drawn after it.
+      const before = views.length;
+      for (const view of seen) if (view.viewportId === id) views.push(view);
+      if (views.length > before) continue;
       const { pixels, dpr } = screen.getOrCreateInfo(id);
       const { width, height } = pixels;
       if (width <= 0 || height <= 0) continue;
