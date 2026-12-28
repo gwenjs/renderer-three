@@ -21,6 +21,7 @@ export default defineConfig({
         index: resolve(import.meta.dirname, "src/index.ts"),
         module: resolve(import.meta.dirname, "src/module.ts"),
         three: resolve(import.meta.dirname, "src/three.ts"),
+        visual: resolve(import.meta.dirname, "src/visual.ts"),
       },
       formats: ["es"],
       fileName: (_format, entryName) => `${entryName}.js`,
