@@ -1,6 +1,6 @@
 # 2D game on three.js
 
-A 2D game draws its boxes with `useBox`. The module of this package gives it on three.js. Here the texts stay on HTML, with `@gwenjs/renderer-html`:
+A 2D game draws its boxes with `useBox` and its pictures with `useImage`. The module of this package gives them on three.js. Here the texts stay on HTML, with `@gwenjs/renderer-html`:
 
 ```ts
 import { defineConfig } from "@gwenjs/app";
@@ -13,7 +13,7 @@ export default defineConfig({
 });
 ```
 
-The build links `#gwen/visual` to this package. A kit or a game that imports `useBox` from `#gwen/visual` changes renderer here, not in its actors. `contracts` is needed because both renderers implement the entry: the game chooses. A game with this renderer alone does not need it.
+The build links `#gwen/visual` to this package. A kit or a game that imports `useBox` or `useImage` from `#gwen/visual` changes renderer here, not in its actors. `contracts` is needed because both renderers implement the entry: the game chooses. A game with this renderer alone does not need it.
 
 The two modules start together with no option, the HTML over the scene. If you declare your own HTML layers, give none the order of the scene, 0 by default: the start stops with `RENDERER:LAYER_ORDER_CONFLICT`.
 
@@ -83,4 +83,4 @@ export const Halo = defineActor("Halo", () => {
 
 ## Cost
 
-All the boxes of one order are one draw call, whatever their number. One order for each box would cost one draw call for each: keep a few orders, and let the order of creation do the rest.
+All the boxes of one order are one draw call, whatever their number, and so are the pictures of one file. A picture between two boxes makes three. One order for each box would cost one draw call for each: keep a few orders, and let the order of creation do the rest.
