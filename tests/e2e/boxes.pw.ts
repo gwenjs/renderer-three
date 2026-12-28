@@ -11,6 +11,8 @@ declare global {
   interface Window {
     /** Live WebGL buffers of the page: created and not yet deleted. */
     boardBuffers?: Set<WebGLBuffer>;
+    /** How many WebGL buffers the page created. */
+    boardBuffersMade?: number;
   }
 }
 
@@ -26,7 +28,9 @@ test.beforeEach(async ({ page }) => {
     const live = new Set<WebGLBuffer>();
     const proto = WebGL2RenderingContext.prototype;
     const { createBuffer, deleteBuffer } = proto;
+    window.boardBuffersMade = 0;
     proto.createBuffer = function create(this: WebGL2RenderingContext) {
+      window.boardBuffersMade = (window.boardBuffersMade ?? 0) + 1;
       const buffer = createBuffer.call(this);
       live.add(buffer);
       return buffer;
@@ -148,6 +152,34 @@ test("for equal orders the box made last is in front, not the one whose order wa
       [15, 0],
     ]),
   ).toEqual([GREEN, RED]);
+});
+
+test("a box that changes its order at every picture makes no new buffer", async ({ page }) => {
+  const id = await add(page, {
+    looks: [
+      { w: 80, h: 80, color: RED },
+      { w: 40, h: 40, color: GREEN, order: 1 },
+      { w: 20, h: 20, color: BLUE, order: 2 },
+    ],
+  });
+  const made = () => page.evaluate(() => window.boardBuffersMade);
+  const before = await made();
+  expect(before).toBeGreaterThan(0);
+  // Sorted by place, as a game seen from above does: each box always has an order of its own.
+  for (const order of [10, 7, 0.25]) {
+    for (const look of [0, 1, 2]) await call(page, "change", id, look, { order: order + look });
+  }
+  expect(
+    await colours(page, [
+      [0, 0],
+      [15, 0],
+      [35, 0],
+    ]),
+  ).toEqual([BLUE, GREEN, RED]);
+  expect(await made()).toBe(before);
+  for (const look of [1, 2]) await call(page, "change", id, look, { order: 0.25 });
+  await call(page, "remove", id);
+  expect(await buffers(page)).toBe(0);
 });
 
 test("opacity mixes with what is behind, as CSS does", async ({ page }) => {
