@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 /** Where `useBox` can be called (#28). The drawing is in `tests/e2e/boxes.pw.ts`. */
 import { defineActor, useActor } from "#gwen/actor";
+import { getCurrentScope } from "@gwenjs/kit";
+import type { IGwenScope } from "@gwenjs/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import { Mesh } from "../src/three.js";
+import type { Scene } from "../src/three.js";
 import { useBox } from "../src/visual.js";
 import type { HexColor } from "../src/visual.js";
 import { closeSessions, openSession } from "./support/host.js";
@@ -10,6 +13,16 @@ import { closeSessions, openSession } from "./support/host.js";
 afterEach(closeSessions);
 
 const LOOK = { w: 1, h: 1, color: "#fff" } as const;
+
+/** The corners of the first box, as three.js draws them. */
+function corners(scene: Scene): number[] {
+  scene.updateMatrixWorld();
+  const found: number[] = [];
+  scene.traverse((object) => {
+    if (object instanceof Mesh) found.push(...object.geometry.getAttribute("position").array);
+  });
+  return found.slice(0, 8);
+}
 
 describe("useBox", () => {
   it("outside the factory of an actor, throws a context error that names useBox", async () => {
@@ -72,5 +85,42 @@ describe("useBox", () => {
       if (object instanceof Mesh) tones.push(...object.geometry.getAttribute("tone").array);
     });
     expect(tones.slice(0, 4)).toEqual([1, 0, 0, 1]);
+  });
+
+  it("a box is not drawn while the scope of its actor is paused", async () => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    let scope: IGwenScope | null = null;
+    const Box = defineActor("VisualPaused", () => {
+      scope = getCurrentScope();
+      useBox({ w: 2, h: 4, color: "#fff" });
+    });
+    await engine.use(Box.plugin);
+    engine.run(() => useActor(Box).spawn());
+    const { scene } = engine.inject("renderer:three");
+    const drawn = [-1, -2, 1, -2, -1, 2, 1, 2];
+    expect(corners(scene)).toEqual(drawn);
+    engine.run(() => scope?.pause());
+    expect(corners(scene)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    engine.run(() => scope?.resume());
+    expect(corners(scene)).toEqual(drawn);
+  });
+
+  it("a box keeps the look it was given when the game changes that object", async () => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    const shared: { w: number; h: number; color: "#fff" } = { w: 2, h: 4, color: "#fff" };
+    let box: ReturnType<typeof useBox> | undefined;
+    const Box = defineActor("VisualShared", () => {
+      box = useBox(shared);
+    });
+    await engine.use(Box.plugin);
+    engine.run(() => useActor(Box).spawn());
+    const { scene } = engine.inject("renderer:three");
+    shared.w = 100;
+    box?.set({ h: 8 });
+    expect(corners(scene)).toEqual([-1, -4, 1, -4, -1, 4, 1, 4]);
   });
 });
