@@ -196,4 +196,16 @@ describe("repository shape", () => {
   it("the VitePress base is /renderer-three/", () => {
     expect(readText("docs/.vitepress/config.ts")).toContain('base: "/renderer-three/"');
   });
+
+  // gwen() reads the Vite plugins of the modules before Vite gives its root: without this one, it
+  // looks for them in the current folder and the game loses them.
+  it("a script that builds a fixture gives gwen() the folder of the fixture", () => {
+    const calls = ["scripts/e2e-garage.mjs", "scripts/measure-bundle.mjs"].flatMap((file) =>
+      [...readText(file).matchAll(/plugins: gwen\(.*\)/g)].map(([call]) => `${file} ${call}`),
+    );
+    expect(calls).toEqual([
+      "scripts/e2e-garage.mjs plugins: gwen({ root: appRoot })",
+      "scripts/measure-bundle.mjs plugins: gwen({ root: appRoot })",
+    ]);
+  });
 });
