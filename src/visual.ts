@@ -23,7 +23,7 @@ interface Box extends VisualStyle {
 /** `#rgb` or `#rrggbb` as three numbers from 0 to 1. */
 function rgbOf(hex: HexColor): [r: number, g: number, b: number] {
   const long = hex.length === 4 ? hex.replace(/\w/g, "$&$&") : hex;
-  const value = Number.parseInt(long.slice(1), 16);
+  const value = Number.parseInt(long.slice(1, 7), 16);
   return [(value >> 16) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
 }
 

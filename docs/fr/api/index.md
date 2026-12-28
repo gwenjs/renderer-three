@@ -117,7 +117,7 @@ La classe de toutes les erreurs du plugin. Son `docsUrl` pointe vers l'ancre de 
 
 ## L'entrée visual
 
-`@gwenjs/renderer-three/visual` dessine les boîtes d'un jeu 2D. Appelez `useBox(look)` dans la factory d'un acteur : en dehors, il lève `CORE:OUTSIDE_ACTOR_CONTEXT`. La boîte suit la place, la rotation et l'échelle de l'acteur ; sans transform, elle est en (0, 0). `order` est un nombre quelconque : le plus haut est devant, et à ordre égal la dernière boîte créée est devant. Toutes les boîtes d'un même ordre sont un seul appel de dessin. L'entrée exporte aussi les types `BoxLook`, `HexColor`, `VisualHandle` et `VisualStyle`.
+`@gwenjs/renderer-three/visual` dessine les boîtes d'un jeu 2D. Appelez `useBox(look)` dans la factory d'un acteur : en dehors, il lève `CORE:OUTSIDE_ACTOR_CONTEXT`. La boîte suit la place, la rotation et l'échelle de l'acteur ; sans transform, elle est en (0, 0). `order` est un nombre quelconque : le plus haut est devant, et à ordre égal la dernière boîte créée est devant. Toutes les boîtes d'un même ordre sont un seul appel de dessin. Votre propre objet se place entre deux ordres avec son `renderOrder`, et `transparent: true` sur son matériau : three.js dessine un objet opaque avant toutes les boîtes. Pas encore fait : `round`, cacher la boîte d'un acteur qui dort ou attend dans son pool, et dessiner sans caméra active. L'entrée exporte aussi les types `BoxLook`, `HexColor`, `VisualHandle` et `VisualStyle`.
 
 ## Module
 

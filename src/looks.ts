@@ -128,6 +128,8 @@ function write(batch: Batch, poses: TransformReader2D, at: TransformSample2D): v
 
 function createLooks(service: ThreeRendererService, poses: TransformReader2D): Looks {
   const batches = new Map<number, Batch>();
+  /** The batches of the orders that nobody uses now: the next order takes one, with its buffers. */
+  const spare: Batch[] = [];
   const material = createMaterial();
   const at: TransformSample2D = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
   /** Holds the meshes. In the scene only while there is a look. */
@@ -138,27 +140,23 @@ function createLooks(service: ThreeRendererService, poses: TransformReader2D): L
   };
   let ranks = 0;
 
-  const batchOf = (order: number): Batch => {
-    const found = batches.get(order);
-    if (found !== undefined) return found;
+  const makeBatch = (): Batch => {
     const mesh = new Mesh(new BufferGeometry(), material);
     mesh.frustumCulled = false;
     // three.js sorts by its centre. Without one it reads every corner, in three dimensions.
     mesh.geometry.boundingSphere = new Sphere();
-    mesh.renderOrder = order;
     // Not an object of the game: a `Raycaster` does not hit it.
     mesh.raycast = () => {};
     const none = buffer(0, 2);
-    const batch: Batch = {
-      mesh,
-      quads: [],
-      place: none,
-      tone: none,
-      room: 0,
-      stale: true,
-    };
+    return { mesh, quads: [], place: none, tone: none, room: 0, stale: true };
+  };
+  const batchOf = (order: number): Batch => {
+    const found = batches.get(order);
+    if (found !== undefined) return found;
+    const batch = spare.pop() ?? makeBatch();
+    batch.mesh.renderOrder = order;
     batches.set(order, batch);
-    root.add(mesh);
+    root.add(batch.mesh);
     if (root.parent === null) service.scene.add(root);
     return batch;
   };
@@ -170,7 +168,7 @@ function createLooks(service: ThreeRendererService, poses: TransformReader2D): L
     quads.splice(index, 0, quad);
     batch.stale = true;
   };
-  const drop = (quad: Quad): void => {
+  const leave = (quad: Quad): void => {
     const batch = batches.get(quad.order);
     const index = batch?.quads.indexOf(quad) ?? -1;
     if (batch === undefined || index < 0) return;
@@ -179,19 +177,23 @@ function createLooks(service: ThreeRendererService, poses: TransformReader2D): L
     if (batch.quads.length > 0) return;
     batches.delete(quad.order);
     root.remove(batch.mesh);
-    batch.mesh.geometry.dispose();
-    if (batches.size === 0) service.scene.remove(root);
+    spare.push(batch);
   };
   return {
     poses,
     nextRank: () => (ranks += 1),
     add,
-    drop,
+    drop(quad) {
+      leave(quad);
+      if (batches.size > 0) return;
+      service.scene.remove(root);
+      for (const batch of spare.splice(0)) batch.mesh.geometry.dispose();
+    },
     change(quad, order) {
       const batch = batches.get(quad.order);
       if (batch !== undefined) batch.stale = true;
       if (order === quad.order) return;
-      drop(quad);
+      leave(quad);
       quad.order = order;
       add(quad);
     },
