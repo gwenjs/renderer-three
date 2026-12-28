@@ -97,7 +97,7 @@ async function buildApp(name) {
     await build({
       root: appRoot,
       configFile: false,
-      plugins: gwen(),
+      plugins: gwen({ root: appRoot }),
       logLevel: "silent",
       mode: "production",
       build: { outDir: out, emptyOutDir: true, minify: true },

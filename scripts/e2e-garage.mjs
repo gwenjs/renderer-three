@@ -26,7 +26,7 @@ try {
   await build({
     root: appRoot,
     configFile: false,
-    plugins: gwen(),
+    plugins: gwen({ root: appRoot }),
     logLevel: "warn",
     mode: "production",
     build: { outDir: out, emptyOutDir: true },
