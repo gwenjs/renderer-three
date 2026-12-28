@@ -35,6 +35,28 @@ export const Hero = defineActor("Hero", () => {
 
 y descend, une unité vaut un pixel CSS au zoom 1, et l'ancre est le point de la boîte posé sur l'acteur. Voir [l'entrée visual](./../api/index.md#l-entree-visual).
 
+## Dessiner une image
+
+```ts
+import { defineActor, useTransform } from "@gwenjs/core/actor";
+import { preloadImage, useImage } from "@gwenjs/renderer-three/visual";
+import type { AssetRef } from "@gwenjs/renderer-three/visual";
+
+/** A file of the `public` folder of the game. */
+const sheet: AssetRef<"image"> = { kind: "image", key: "hero", url: "/hero.png" };
+
+export const Knight = defineActor("Knight", () => {
+  useTransform();
+  const body = useImage({ image: sheet, frame: [0, 0, 16, 16], w: 32, pixelated: true });
+  return { step: () => body.set({ frame: [16, 0, 16, 16] }) };
+});
+
+/** Call it before the first actor, in the `onEnter` of a scene for example. */
+export const loadPictures = (): Promise<void> => preloadImage(sheet);
+```
+
+Rien n'est dessiné avant l'arrivée du fichier. Avec `preloadImage`, l'image est là dès la première frame de son acteur. Les règles des tailles, de `repeat` et des erreurs sont dans [les images](./../api/index.md#les-images).
+
 ## La caméra
 
 Sans caméra, (0, 0) est le milieu de l'écran au zoom 1. Pour suivre un acteur, ajoutez `@gwenjs/camera2d` : sa caméra voit 1 000 unités devant et derrière les acteurs, donc un objet profond n'est pas coupé.
