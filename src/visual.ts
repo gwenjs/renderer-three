@@ -10,7 +10,7 @@ import { getCurrentScope } from "@gwenjs/kit";
 import type { HexColor, VisualEntry, VisualStyle } from "@gwenjs/schema";
 import "./augment.js";
 import { looksOf } from "./looks.js";
-import type { Quad } from "./looks.js";
+import type { Paint, Quad } from "./looks.js";
 
 export type { BoxLook, HexColor, VisualHandle, VisualStyle } from "@gwenjs/schema";
 
@@ -22,12 +22,6 @@ interface Box extends VisualStyle {
   readonly round?: boolean;
 }
 
-/** A copy that shares nothing with the object of the game. */
-const copyOf = ({ anchor: [x, y] = [0.5, 0.5], ...look }: Box): Box => ({
-  ...look,
-  anchor: [x, y],
-});
-
 /** `#rgb` or `#rrggbb` as three numbers from 0 to 1. */
 function rgbOf(hex: HexColor): [r: number, g: number, b: number] {
   const long = hex.length === 4 ? hex.replace(/\w/g, "$&$&") : hex;
@@ -35,9 +29,21 @@ function rgbOf(hex: HexColor): [r: number, g: number, b: number] {
   return [(value >> 16) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
 }
 
-/** Draw a box of one colour at the actor being set up. Call it in the factory of the actor. */
-export const useBox: VisualEntry["useBox"] = (look) => {
-  const entity = useEntityId("useBox");
+/** What draws one kind of look. */
+interface Kind<L extends VisualStyle> {
+  /** A copy that shares nothing with the object of the game. */
+  copy(look: L): L;
+  /** What the look puts in its rectangle. */
+  paint(now: L): Paint;
+}
+
+/** Draw one look at the actor being set up. Returns the function that changes it. */
+function useLook<L extends VisualStyle>(
+  name: string,
+  look: L,
+  { copy, paint }: Kind<L>,
+): (change: Partial<L>) => void {
+  const entity = useEntityId(name);
   const looks = looksOf(
     useService("renderer:three"),
     useService("transform:2d"),
@@ -45,7 +51,7 @@ export const useBox: VisualEntry["useBox"] = (look) => {
     useService("screenService"),
   );
   const scope = getCurrentScope();
-  let now = copyOf(look);
+  let now = copy(look);
   let ended = false;
   /** Paused, as in its pool. The state of the scope does not say it while a modal covers the scene. */
   let parked = scope?.state === "dormant";
@@ -56,19 +62,23 @@ export const useBox: VisualEntry["useBox"] = (look) => {
     order: look.order ?? 0,
     shown: false,
     sides: [0, 0, 0, 0],
-    tone: [0, 0, 0, 0],
-    round: false,
+    paint: paint(now),
   };
   const write = (): void => {
     if (ended) return;
-    const { w, h, anchor = [0.5, 0.5], opacity = 1, visible = true, order = 0 } = now;
+    const { anchor: [x, y] = [0.5, 0.5], visible = true, order = 0 } = now;
+    quad.paint = paint(now);
+    const [w, h] = quad.paint.size;
     quad.shown = visible && !parked && scope?.state !== "asleep";
-    quad.sides = [-anchor[0] * w, -anchor[1] * h, (1 - anchor[0]) * w, (1 - anchor[1]) * h];
-    quad.tone = [...rgbOf(now.color), opacity];
-    quad.round = now.round === true;
+    quad.sides = [-x * w, -y * h, (1 - x) * w, (1 - y) * h];
     looks.change(quad, order);
   };
   looks.add(quad);
+  onCleanup(() => {
+    ended = true;
+    looks.drop(quad);
+    looks.poses.release(quad.ref);
+  });
   write();
   const park = (value: boolean): void => {
     parked = value;
@@ -80,15 +90,21 @@ export const useBox: VisualEntry["useBox"] = (look) => {
     if (state === "active" || state === "dormant") park(state === "dormant");
     else write();
   });
-  onCleanup(() => {
-    ended = true;
-    looks.drop(quad);
-    looks.poses.release(quad.ref);
-  });
-  return {
-    set(change) {
-      now = copyOf({ ...now, ...change });
-      write();
-    },
+  return (change) => {
+    if (ended) return;
+    now = copy({ ...now, ...change });
+    write();
   };
+}
+
+const BOX: Kind<Box> = {
+  copy: ({ anchor: [x, y] = [0.5, 0.5], ...look }) => ({ ...look, anchor: [x, y] }),
+  paint: ({ w, h, color, opacity = 1, round }) => ({
+    size: [w, h],
+    tone: [...rgbOf(color), opacity],
+    spot: [-1, -1, 1, 1, round === true ? 1 : 0],
+  }),
 };
+
+/** Draw a box of one colour at the actor being set up. Call it in the factory of the actor. */
+export const useBox: VisualEntry["useBox"] = (look) => ({ set: useLook<Box>("useBox", look, BOX) });
