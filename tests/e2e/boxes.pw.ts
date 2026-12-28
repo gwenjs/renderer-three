@@ -395,7 +395,9 @@ test("with no camera the boxes are drawn from (0, 0) at zoom 1, and a camera of 
   expect(await colours(page, at)).toEqual([GREEN, GREEN, BACK, RED, BACK]);
 });
 
-test("with no camera each viewport is drawn from (0, 0)", async ({ page }) => {
+test("each viewport with no camera is drawn from (0, 0), whatever the others have", async ({
+  page,
+}) => {
   await page.goto("http://127.0.0.1:4183/?bare");
   await page.waitForFunction(() => window.boardLab?.stop !== undefined);
   await call(page, "split");
@@ -408,4 +410,7 @@ test("with no camera each viewport is drawn from (0, 0)", async ({ page }) => {
     [320, 12],
   ] as const;
   expect(await colours(page, at)).toEqual([GREEN, GREEN, GREEN, BACK, BACK]);
+  // A camera for the left one, 100 to the right: the right one still has none.
+  await call(page, "look", 100);
+  expect(await colours(page, [[-420, 0], ...at])).toEqual([GREEN, BACK, GREEN, GREEN, BACK, BACK]);
 });
