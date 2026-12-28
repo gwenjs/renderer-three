@@ -712,5 +712,16 @@
       "XRJointSpace",
       "XRTargetRaySpace"
     ]
+  },
+  "./visual": {
+    "values": [
+      "useBox"
+    ],
+    "types": [
+      "BoxLook",
+      "HexColor",
+      "VisualHandle",
+      "VisualStyle"
+    ]
   }
 }

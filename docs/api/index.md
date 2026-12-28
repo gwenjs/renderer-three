@@ -115,6 +115,10 @@ The union of the three values of `RendererThreeErrorCodes`.
 
 The class of every error of the plugin. Its `docsUrl` points at the anchor of its code on [the errors page](./errors.md).
 
+## The visual entry
+
+`@gwenjs/renderer-three/visual` draws the boxes of a 2D game. Call `useBox(look)` in the factory of an actor: outside of one it throws `CORE:OUTSIDE_ACTOR_CONTEXT`. The box follows the place, the rotation and the scale of the actor; with no transform it stands at (0, 0). `order` is any number: higher is in front, and for equal orders the box made last is in front. All the boxes of one order are one draw call. The entry also exports the types `BoxLook`, `HexColor`, `VisualHandle` and `VisualStyle`.
+
 ## Module
 
 `@gwenjs/renderer-three/module` exports the module as `default`. `rendererThree({ ... })` in `modules` of `gwen.config.ts` adds `ThreeRendererPlugin` to the app with those options, and auto-imports `useThree` and `useThreeObject`.
