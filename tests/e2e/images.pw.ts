@@ -440,10 +440,41 @@ test("set of a picture that is not there takes the old one away, and a load that
   expect(await colours(page, [[0, 0]])).toEqual([BLUE]);
 });
 
-test("a file that does not load draws nothing, and preloadImage rejects", async ({ page }) => {
-  await add(page, { images: [{ image: art("none.png") }] });
-  expect(await call(page, "preload", "/art/none.png")).toBe("RENDERER:IMAGE_LOAD_FAILED");
+test("a file that does not load draws nothing and is one error, whatever the number of actors", async ({
+  page,
+}) => {
+  await hold(page, "none.png");
+  for (let i = 0; i < 10; i += 1) await add(page, { images: [{ image: art("none.png") }] });
+  // Asked by a look that has another picture since: the file is missing all the same.
+  await hold(page, "gone.png");
+  const other = await add(page, { images: [{ image: art("gone.png") }] });
+  await call(page, "changeImage", other, 0, { image: art("none.png") });
+  await open(page, "gone.png");
+  expect(await call(page, "errors")).toEqual(["RENDERER:IMAGE_LOAD_FAILED /art/gone.png"]);
+  await open(page, "none.png");
+  const failure = "RENDERER:IMAGE_LOAD_FAILED /art/none.png";
+  expect((await call(page, "errors")).slice(1)).toEqual([failure]);
   expect(await extent(page, BACK)).toEqual([]);
+  // The next look asks for the file again.
+  await add(page, { images: [{ image: art("none.png") }] });
+  await expect.poll(async () => (await call(page, "errors")).slice(1)).toEqual([failure, failure]);
+  expect(asked.get("none.png")).toBe(2);
+  expect(await call(page, "preload", "/art/other.png")).toBe("RENDERER:IMAGE_LOAD_FAILED");
+  expect(await call(page, "errors")).toHaveLength(3);
+});
+
+test("a file that does not load is no error once its actor is gone, or the engine", async ({
+  page,
+}) => {
+  await hold(page, "none.png");
+  await hold(page, "nothing.png");
+  const id = await add(page, { images: [{ image: art("none.png") }] });
+  await call(page, "remove", id);
+  await open(page, "none.png");
+  await add(page, { images: [{ image: art("nothing.png") }] });
+  await call(page, "stop");
+  await open(page, "nothing.png");
+  expect(await call(page, "errors")).toEqual([]);
 });
 
 test("a preloaded picture is drawn in the first frame of its actor", async ({ page }) => {
