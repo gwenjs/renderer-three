@@ -1,6 +1,5 @@
 import type {
   EntityId,
-  GwenEngineTime,
   TransformReader2D,
   TransformReader3D,
   TransformRef2D,
@@ -14,9 +13,8 @@ import type { ResourceCounts } from "./dispose.js";
 import { GwenRendererThreeError, RendererThreeErrorCodes } from "./errors.js";
 import type { ThreeActorHandle, ThreeActorOptions } from "./types.js";
 
-/** The pose readers of one engine, and its clock: no pose is committed while the simulation is paused. */
+/** The pose readers of one engine. */
 export interface PoseReaders {
-  readonly time: Pick<GwenEngineTime, "simulationPaused">;
   readonly transform2d: TransformReader2D;
   readonly transform3d: TransformReader3D;
 }
@@ -117,10 +115,10 @@ export function createBindings(
   };
   /**
    * `read` is false. The object waits when its pose will come: `has` is false for an entity with no
-   * node. In a hold the wait has no end in sight, so the object is drawn, not placed.
+   * node. In a hold too: the pose of a new node comes with the next picture.
    */
   const wait = (owner: Owner, reader: TransformReader2D | TransformReader3D): void => {
-    show(owner.holder, readers.time.simulationPaused || !reader.has(owner.binding.entity));
+    show(owner.holder, !reader.has(owner.binding.entity));
   };
   const place = (owner: Owner): void => {
     owner.placed = true;
