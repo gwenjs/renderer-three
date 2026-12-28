@@ -5,6 +5,7 @@ export type { ThreeRendererModuleOptions } from "./types.js";
 
 export default defineGwenModule<ThreeRendererModuleOptions>({
   meta: { name: "@gwenjs/renderer-three", configKey: "rendererThree" },
+  implements: { visual: "@gwenjs/renderer-three/visual" },
   setup(options, kit) {
     kit.addPlugin({
       src: "@gwenjs/renderer-three",
