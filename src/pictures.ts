@@ -1,15 +1,17 @@
 import type { ShaderMaterial } from "three";
-import { LinearFilter, Texture } from "three";
+import { LinearFilter, Texture, Vector2 } from "three";
 import { lookMaterial } from "./looks.js";
 import type { ThreeRendererService } from "./types.js";
 
 /**
  * `spot` counts the copies of the part, and `cut` is the part in pixels of the file. A copy never
- * reads outside of the part: not even half a pixel, which the filter mixes with the next one.
+ * reads outside of the part: not even half a texel, which the filter mixes with the next one. A
+ * texel is more than one pixel when three.js shrinks a file that is over the limit of the GPU.
  */
-const PICTURE = `vec2 at = fract(vSpot.xy) * vCut.zw;
-at = mix(clamp(at, vec2(.5), vCut.zw - .5), floor(at) + .5, vSpot.z);
-gl_FragColor = texture2D(map, (vCut.xy + at) / vec2(textureSize(map, 0))) * vec4(vTone.rgb, 1.) * vTone.a;`;
+const PICTURE = `uniform sampler2D map; uniform vec2 size;
+void main() { vec2 at = fract(vSpot.xy) * vCut.zw; vec2 edge = min(.5 * size / vec2(textureSize(map, 0)), .5 * vCut.zw);
+at = mix(clamp(at, edge, vCut.zw - edge), floor(at) + .5, vSpot.z);
+gl_FragColor = texture2D(map, (vCut.xy + at) / size) * vec4(vTone.rgb, 1.) * vTone.a; }`;
 
 const materials = /* @__PURE__ */ new WeakMap<
   ThreeRendererService,
@@ -48,7 +50,10 @@ export function pictureMaterial(
   // The filter mixes the clear pixels as CSS does: with no colour.
   map.premultiplyAlpha = true;
   map.needsUpdate = true;
-  const made = lookMaterial(PICTURE, map);
+  const made = lookMaterial(PICTURE, {
+    map: { value: map },
+    size: { value: new Vector2(source.naturalWidth, source.naturalHeight) },
+  });
   files.set(source, made);
   return made;
 }

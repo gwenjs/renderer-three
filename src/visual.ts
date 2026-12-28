@@ -157,6 +157,8 @@ function copies(count: number, flip = false): readonly [from: number, to: number
 
 /** Draw a picture, or a part of it, at the actor being set up. Call it in the factory of the actor. */
 export const useImage: VisualEntry["useImage"] = (look) => {
+  // First: outside of an actor, its error is the one of `useBox`.
+  useEntityId("useImage");
   const engine = useEngine("useImage");
   // Fixed for the life of the look.
   const hard = look.pixelated === true ? 1 : 0;
@@ -186,8 +188,10 @@ export const useImage: VisualEntry["useImage"] = (look) => {
       if (source === undefined) return undefined;
       const { frame = [0, 0, source.naturalWidth, source.naturalHeight], repeat } = now;
       const [w, h] = sizeOf(now, frame[2], frame[3]);
-      const [x0, x1] = copies(repeat === undefined ? 1 : w / repeat[0], now.flipX);
-      const [y0, y1] = copies(repeat === undefined ? 1 : h / repeat[1], now.flipY);
+      const copy = repeat ?? [w, h];
+      if (!(Math.min(frame[2], frame[3], w, h, ...copy) > 0)) return undefined;
+      const [x0, x1] = copies(w / copy[0], now.flipX);
+      const [y0, y1] = copies(h / copy[1], now.flipY);
       return {
         size: [w, h],
         tone: [...rgbOf(now.tint ?? "#fff"), now.opacity ?? 1],
