@@ -313,3 +313,99 @@ test("more boxes than the first buffer holds are all drawn, in one draw call for
   });
   expect(draws).toBe(2);
 });
+
+test("round draws the ellipse of the box", async ({ page }) => {
+  await add(page, { looks: [{ w: 80, h: 40, color: GREEN, round: true }] });
+  const at = [
+    [0, 0],
+    [37, 0],
+    [0, 17],
+    [36, 16],
+    [-36, -16],
+    [30, 15],
+  ] as const;
+  expect(await colours(page, at)).toEqual([GREEN, GREEN, GREEN, BACK, BACK, BACK]);
+});
+
+test("nothing is drawn while the scene of the actor sleeps, and it comes back", async ({
+  page,
+}) => {
+  await add(page, { looks: [{ w: 40, h: 40, color: GREEN }] });
+  await call(page, "push", "cave");
+  expect(await colours(page, [[0, 0]])).toEqual([BACK]);
+  await call(page, "back");
+  expect(await colours(page, [[0, 0]])).toEqual([GREEN]);
+});
+
+test("nothing is drawn while an actor with no transform waits in its pool, and it comes back", async ({
+  page,
+}) => {
+  const props = { at: null, looks: [{ w: 40, h: 40, color: GREEN }] } as const;
+  const id = await call(page, "take", props);
+  expect(await colours(page, [[0, 0]])).toEqual([GREEN]);
+  await call(page, "release", id);
+  expect(await colours(page, [[0, 0]])).toEqual([BACK]);
+  await call(page, "take", props);
+  expect(await colours(page, [[0, 0]])).toEqual([GREEN]);
+});
+
+test("an actor given back to its pool under a modal is not drawn, and is drawn again when it is taken", async ({
+  page,
+}) => {
+  const props = { at: null, looks: [{ w: 40, h: 40, color: GREEN }] } as const;
+  const id = await call(page, "take", props);
+  await add(page, { at: [100, 0], looks: [{ w: 40, h: 40, color: BLUE }] });
+  await call(page, "push", "menu");
+  expect(
+    await colours(page, [
+      [0, 0],
+      [100, 0],
+    ]),
+  ).toEqual([GREEN, BLUE]);
+  await call(page, "release", id);
+  expect(
+    await colours(page, [
+      [0, 0],
+      [100, 0],
+    ]),
+  ).toEqual([BACK, BLUE]);
+  await call(page, "retake", props);
+  expect(await colours(page, [[0, 0]])).toEqual([GREEN]);
+});
+
+test("with no camera the boxes are drawn from (0, 0) at zoom 1, and a camera of the game takes over", async ({
+  page,
+}) => {
+  await page.goto("http://127.0.0.1:4183/?bare");
+  await page.waitForFunction(() => window.boardLab?.stop !== undefined);
+  await add(page, { at: [100, 50], looks: [{ w: 40, h: 20, color: GREEN, order: 1 }] });
+  // Far behind the actors, as deep as a camera of `@gwenjs/camera2d` sees.
+  await call(page, "plane", 0, -900);
+  const at = [
+    [100, 50],
+    [119, 59],
+    [100, 62],
+    [29, 29],
+    [0, 50],
+  ] as const;
+  expect(await colours(page, at)).toEqual([GREEN, GREEN, BACK, RED, BACK]);
+  await call(page, "look", 100);
+  expect(await colours(page, at)).toEqual([BACK, BACK, BACK, BACK, GREEN]);
+  await call(page, "look", null);
+  expect(await colours(page, at)).toEqual([GREEN, GREEN, BACK, RED, BACK]);
+});
+
+test("with no camera each viewport is drawn from (0, 0)", async ({ page }) => {
+  await page.goto("http://127.0.0.1:4183/?bare");
+  await page.waitForFunction(() => window.boardLab?.stop !== undefined);
+  await call(page, "split");
+  await add(page, { looks: [{ w: 40, h: 20, color: GREEN }] });
+  const at = [
+    [-320, 0],
+    [320, 0],
+    [338, 8],
+    [0, 0],
+    [320, 12],
+  ] as const;
+  expect(await colours(page, at)).toEqual([GREEN, GREEN, GREEN, BACK, BACK]);
+});

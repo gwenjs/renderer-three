@@ -16,8 +16,19 @@ export interface BoardLab {
   add(props: PieceProps): Promise<number>;
   remove(id: number): void;
   change(id: number, look: number, change: Partial<BoxLook>): void;
-  /** Adds a red three.js plane of the game at (0, 0), 60 by 60, at a draw order. */
-  plane(order: number): void;
+  /** Takes an actor out of a pool of the board, and gives it back. */
+  take(props: PieceProps): Promise<number>;
+  release(id: number): void;
+  /** Like `take`, at once: it works while the board is covered and has no frame. */
+  retake(props: PieceProps): number;
+  /** Adds a red three.js plane of the game at (0, 0, z), 60 by 60, at a draw order. */
+  plane(order: number, z?: number): void;
+  /** Points a camera at (x, 0). `null`: the game has no camera. */
+  look(x: number | null): void;
+  /** Splits the screen in a left and a right viewport. */
+  split(): void;
+  push(scene: "menu" | "cave"): Promise<{ readonly ok: boolean }>;
+  back(): Promise<{ readonly ok: boolean }>;
   stop(): Promise<void>;
 }
 
@@ -29,17 +40,28 @@ declare global {
 
 export const lab: Partial<BoardLab> = {};
 
-/** Points a flat camera at (0, 0) and hands the lab to the spec. */
+/** Hands the lab to the spec, and points a flat camera at (0, 0) unless the page is `/?bare`. */
 export default definePlugin(() => ({
   name: "board:lab",
   setup(engine) {
-    engine.inject("cameraManager").set("main", {
-      worldTransform: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } },
-      projection: { type: "orthographic", zoom: 1, near: -1000, far: 1000 },
-      viewportId: "main",
-      active: true,
-      priority: 0,
-    });
+    const cameras = engine.inject("cameraManager");
+    lab.look = (x) => {
+      cameras.clearFrame();
+      if (x === null) return;
+      cameras.set("main", {
+        worldTransform: { position: { x, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } },
+        projection: { type: "orthographic", zoom: 1, near: -1000, far: 1000 },
+        viewportId: "main",
+        active: true,
+        priority: 0,
+      });
+    };
+    lab.split = () => {
+      const viewports = engine.inject("viewportManager");
+      viewports.set("main", { x: 0, y: 0, width: 0.5, height: 1 });
+      viewports.set("right", { x: 0.5, y: 0, width: 0.5, height: 1 });
+    };
+    if (location.search !== "?bare") lab.look(0);
     window.boardLab = lab;
   },
 }));
