@@ -16,7 +16,7 @@ import {
   ShaderMaterial,
   Sphere,
 } from "three";
-import type { Texture } from "three";
+import type { IUniform } from "three";
 import { drawWithoutCamera } from "./flat-views.js";
 import type { ThreeRendererService } from "./types.js";
 
@@ -74,16 +74,21 @@ export interface Looks {
 const FIRST_ROOM = 64;
 const NO_CUT = [0, 0, 0, 0] as const;
 
-const VARYINGS = "varying vec4 vTone; varying vec3 vSpot; varying vec4 vCut;";
-
 /** Colours are mixed as CSS mixes them: no change to linear light, before or after. */
-export function lookMaterial(body: string, map?: Texture): ShaderMaterial {
+export function lookMaterial(
+  body: string,
+  uniforms: Record<string, IUniform> = {},
+): ShaderMaterial {
+  const picture = "map" in uniforms;
+  // With antialias, `centroid` reads a pixel of the edge inside of the rectangle: outside of it, a
+  // picture starts again. A box keeps the centre, where the edge of its ellipse is measured.
+  const varyings = `varying vec4 vTone; ${picture ? "centroid " : ""}varying vec3 vSpot; varying vec4 vCut;`;
   return new ShaderMaterial({
-    vertexShader: `attribute vec4 tone; attribute vec3 spot; attribute vec4 cut; ${VARYINGS}
+    vertexShader: `attribute vec4 tone; attribute vec3 spot; attribute vec4 cut; ${varyings}
 void main() { vTone = tone; vSpot = spot; vCut = cut; gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, 0., 1.); }`,
-    fragmentShader: `uniform sampler2D map; ${VARYINGS}\nvoid main() { ${body} }`,
-    uniforms: { map: { value: map ?? null } },
-    premultipliedAlpha: map !== undefined,
+    fragmentShader: `${varyings}\n${body}`,
+    uniforms,
+    premultipliedAlpha: picture,
     transparent: true,
     depthTest: false,
     depthWrite: false,
@@ -92,8 +97,8 @@ void main() { vTone = tone; vSpot = spot; vCut = cut; gl_Position = projectionMa
 }
 
 /** `spot` goes from -1 to 1 in the box. Its flag is 1 for an ellipse, whose edge is one pixel soft. */
-const BOX = `float d = length(vSpot.xy); float inside = clamp(.5 + (1. - d) / max(fwidth(d), 1e-6), 0., 1.);
-gl_FragColor = vec4(vTone.rgb, vTone.a * mix(1., inside, vSpot.z));`;
+const BOX = `void main() { float d = length(vSpot.xy); float inside = clamp(.5 + (1. - d) / max(fwidth(d), 1e-6), 0., 1.);
+gl_FragColor = vec4(vTone.rgb, vTone.a * mix(1., inside, vSpot.z)); }`;
 
 const buffer = (room: number, size: number): BufferAttribute =>
   new BufferAttribute(new Float32Array(room * 4 * size), size).setUsage(DynamicDrawUsage);
