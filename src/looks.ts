@@ -135,9 +135,10 @@ function write(batch: Batch, poses: TransformReader2D, at: TransformSample2D): v
       // Four corners at one place draw nothing.
       place.setXY(v, seen ? at.x + x * cos - y * sin : 0, seen ? at.y + x * sin + y * cos : 0);
       if (!batch.stale) continue;
-      const { paint } = quad;
-      tone.setXYZW(v, ...paint.tone);
-      spot.setXYZ(v, paint.spot[corner & 1 ? 2 : 0], paint.spot[corner & 2 ? 3 : 1], paint.spot[4]);
+      // By index: a spread here makes a frame with one `set` a third longer.
+      const { tone: rgba, spot: side } = quad.paint;
+      tone.setXYZW(v, rgba[0], rgba[1], rgba[2], rgba[3]);
+      spot.setXYZ(v, side[corner & 1 ? 2 : 0], side[corner & 2 ? 3 : 1], side[4]);
     }
   }
   batch.mesh.geometry.setDrawRange(0, quads.length * 6);

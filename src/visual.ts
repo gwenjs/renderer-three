@@ -37,6 +37,8 @@ interface Kind<L extends VisualStyle> {
   paint(now: L): Paint;
 }
 
+const NOTHING: Paint = { size: [0, 0], tone: [0, 0, 0, 0], spot: [0, 0, 0, 0, 0] };
+
 /** Draw one look at the actor being set up. Returns the function that changes it. */
 function useLook<L extends VisualStyle>(
   name: string,
@@ -62,7 +64,7 @@ function useLook<L extends VisualStyle>(
     order: look.order ?? 0,
     shown: false,
     sides: [0, 0, 0, 0],
-    paint: paint(now),
+    paint: NOTHING,
   };
   const write = (): void => {
     if (ended) return;
@@ -74,6 +76,7 @@ function useLook<L extends VisualStyle>(
     looks.change(quad, order);
   };
   looks.add(quad);
+  // Before the first `write`: a look that cannot be painted leaves nothing behind.
   onCleanup(() => {
     ended = true;
     looks.drop(quad);
