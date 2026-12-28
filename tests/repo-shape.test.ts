@@ -65,10 +65,15 @@ describe("repository shape", () => {
 
   it("devDependencies pin the stack packages to one exact version", () => {
     const dev = section(readJson("package.json"), "devDependencies");
+    // `camera-core`, `math` and `physics-core` come with the others. They are named too: the CI moves
+    // the named packages to another stack, and pnpm keeps the locked version of a peer that is not.
     const stack = [
       "@gwenjs/app",
+      "@gwenjs/camera-core",
       "@gwenjs/core",
       "@gwenjs/kit",
+      "@gwenjs/math",
+      "@gwenjs/physics-core",
       "@gwenjs/physics3d",
       "@gwenjs/plugin-conformance",
       "@gwenjs/renderer-core",
