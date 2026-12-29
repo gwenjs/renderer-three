@@ -79,10 +79,12 @@ The pose that a fixed step stores does not include the writes of the `engine:upd
 
 ## When a new object is first drawn
 
-A new actor has a place at once, but its pose is stored by the next fixed step (the next frame when `physicsHz` is 0). Until this first pose the renderer keeps the group of the object out of the scene: the object is not drawn, then it is drawn at the place of its actor. An actor made in the `onEnter` of the first scene is drawn from the first picture.
+An actor made in the `onEnter` of a scene is drawn at its place from the first picture of that scene. This is true for every scene: the first one, the next ones and an overlay.
+
+An actor made while the scene plays has a place at once, but its pose is stored by the next fixed step (the next frame when `physicsHz` is 0). Until this first pose the renderer keeps the group of the object out of the scene: the object is not drawn, then it is drawn at the place of its actor.
 
 - The renderer never writes `visible` on your object. An object you hid with `visible = false` stays hidden when its pose comes.
-- While the simulation is held (a modal overlay, a scene change, `holdSimulation`), a new object is hidden until its pose too. The pose comes on the next picture. The object is then drawn at the place of its actor until the hold ends, even if its transform moves.
+- While the simulation is held (a modal overlay, `holdSimulation`), an object made after the `onEnter` of its scene is hidden until its pose too. The pose comes on the next picture. The object is then drawn at the place of its actor until the hold ends, even if its transform moves.
 - A function pose does not wait: the object is drawn from the first picture, where the function puts it.
 
 ## An actor with no node stays still
