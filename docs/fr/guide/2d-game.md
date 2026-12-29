@@ -13,7 +13,7 @@ export default defineConfig({
 });
 ```
 
-Le build relie `#gwen/visual` à ce paquet. Un kit ou un jeu qui importe `useBox` ou `useImage` depuis `#gwen/visual` change de renderer ici, pas dans ses acteurs. `contracts` est nécessaire parce que les deux renderers implémentent l'entrée : le jeu choisit. Un jeu qui n'a que ce renderer n'en a pas besoin.
+Le build relie `#gwen/visual` à ce paquet. Un kit ou un jeu qui importe `useBox` ou `useImage` depuis `#gwen/visual` change de renderer ici, pas dans ses acteurs. Les deux renderers implémentent l'entrée, donc cet import a besoin du choix dans `contracts` : sans lui, il échoue avec `APP:CONFIG_INVALID`. Un jeu où rien n'importe l'entrée, ou qui n'a que ce renderer, n'a pas besoin de cette ligne.
 
 Les deux modules démarrent ensemble sans aucune option, le HTML par-dessus la scène. Si vous déclarez vos propres couches HTML, ne donnez à aucune l'ordre de la scène, 0 par défaut : le démarrage s'arrête avec `RENDERER:LAYER_ORDER_CONFLICT`.
 
