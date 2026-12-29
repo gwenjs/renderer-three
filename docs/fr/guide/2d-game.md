@@ -39,6 +39,7 @@ y descend, une unité vaut un pixel CSS au zoom 1, et l'ancre est le point de la
 
 ```ts
 import { defineActor, useTransform } from "@gwenjs/core/actor";
+import { defineScene, onPreload } from "@gwenjs/core/scene";
 import { preloadImage, useImage } from "@gwenjs/renderer-three/visual";
 import type { AssetRef } from "@gwenjs/renderer-three/visual";
 
@@ -51,11 +52,13 @@ export const Knight = defineActor("Knight", () => {
   return { step: () => body.set({ frame: [16, 0, 16, 16] }) };
 });
 
-/** Call it before the first actor, in the `onEnter` of a scene for example. */
-export const loadPictures = (): Promise<void> => preloadImage(sheet);
+/** The scene waits for the picture before it starts. */
+export const Level = defineScene("level", () => {
+  onPreload(() => preloadImage(sheet));
+});
 ```
 
-Rien n'est dessiné avant l'arrivée du fichier. Avec `preloadImage`, l'image est là dès la première frame de son acteur. Les règles des tailles, de `repeat` et des erreurs sont dans [les images](./../api/index.md#les-images).
+Rien n'est dessiné avant l'arrivée du fichier. Avec `preloadImage` dans `onPreload`, l'image est là dès la première frame de la scène. Les règles des tailles, de `repeat` et des erreurs sont dans [les images](./../api/index.md#les-images).
 
 ## La caméra
 

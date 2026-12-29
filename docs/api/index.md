@@ -143,15 +143,16 @@ A box or a picture follows the actor: place, rotation and scale. With no transfo
 `useImage({ image, frame, repeat, flipX, flipY, tint, pixelated })` draws a file, or the part `frame` of it.
 
 - With no `w` and no `h`, one unit is one pixel of the part. With one of them, the other keeps the ratio. `set({ frame })` computes again a side that you never gave.
-- `repeat: [w, h]` fills the box with copies of the part, each of this size. With a side of zero or less, nothing is drawn. The first one is at the top left of the box, and the last ones are cut at its edges. A side of the box that you do not give is that side of one copy.
+- `repeat: [w, h]` fills the box with copies of the part, each of this size. The first one is at the top left of the box, and the last ones are cut at its edges. A side of the box that you do not give is that side of one copy.
+- With a side of zero or less, for the box, the part or a copy, nothing is drawn.
 - `flipX` and `flipY` mirror the whole box, copies included, and do not move it.
 - `tint` multiplies the values of the file, as CSS does. `undefined` takes it off.
 - A part never takes the colour of the part beside it in the file. The filter is linear; `pixelated: true` keeps hard pixels, for the life of the look.
 - Nothing is drawn before the file is there, nor after `set({ image })` to a file that is not there yet. When it comes, the picture has the look of that moment.
-- A file that does not load draws nothing and comes once on `engine.errors` with `RENDERER:IMAGE_LOAD_FAILED`, whatever the number of actors. The look stays empty until you give it another file: an actor made later asks for the file again.
+- A file that does not load draws nothing and comes on `engine.errors` with `RENDERER:IMAGE_LOAD_FAILED`, once for each load, whatever the number of actors. The look stays empty until you give it another file. An actor made later loads the file again: if it fails again, the error comes again.
 - A file of another origin needs `Access-Control-Allow-Origin` from its server.
 
-`preloadImage(image)` loads the file before a look asks for it, and rejects with the same code. Call it where the engine is active: in a scene, a system or a plugin. Each file is one texture, freed when the engine stops.
+`preloadImage(image)` loads the file before a look asks for it, and rejects with the same code. Call it where the engine is active: in the `onPreload` of a scene, which waits for it, or in a system or a plugin. Each file is one texture, freed when the engine stops.
 
 ## Module
 
