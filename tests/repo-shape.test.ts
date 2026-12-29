@@ -132,6 +132,16 @@ describe("repository shape", () => {
     expect(ci).toContain("gwenjs/gwen/.github/workflows/plugin-conformance.yml@");
   });
 
+  it("finds the gwen stack by commit with latest-run.mjs, never with gh run list", () => {
+    const ci = readText(".github/workflows/ci.yml");
+    const lookups = ci.match(
+      /^ +run: node \.gwen-stack\/scripts\/stack\/latest-run\.mjs --branch "\$GWEN_REF" >> "\$GITHUB_OUTPUT"$/gm,
+    );
+    expect(ci).not.toContain("gh run list");
+    expect(lookups).toHaveLength(1);
+    expect(ci.match(/^ +run-id: \$\{\{ steps\.stack-run\.outputs\.run-id \}\}$/gm)).toHaveLength(1);
+  });
+
   // These two read the workflow text. They do not prove the run.
   it("the docs workflow strips the @gwenjs pins, installs, then builds, every action sha-pinned", () => {
     const docs = readText(".github/workflows/deploy-docs.yml");
