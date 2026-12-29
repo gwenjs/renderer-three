@@ -471,6 +471,10 @@ test("a file that does not load draws nothing and is one error, whatever the num
   const failure = "RENDERER:IMAGE_LOAD_FAILED /art/none.png";
   expect((await call(page, "errors")).slice(1)).toEqual([failure]);
   expect(await extent(page, BACK)).toEqual([]);
+  // No new request for a change of the same look, as an animation makes at each frame.
+  await call(page, "changeImage", other, 0, { w: 50 });
+  await call(page, "changeImage", other, 0, { frame: [0, 0, 5, 5] });
+  expect(asked.get("none.png")).toBe(1);
   // The next look asks for the file again.
   await add(page, { images: [{ image: art("none.png") }] });
   await expect.poll(async () => (await call(page, "errors")).slice(1)).toEqual([failure, failure]);
@@ -483,14 +487,20 @@ test("a file that does not load is no error once its actor is gone, or the engin
   page,
 }) => {
   await hold(page, "none.png");
+  await hold(page, "half.png");
   await hold(page, "nothing.png");
-  const id = await add(page, { images: [{ image: art("none.png") }] });
+  const id = await add(page, { images: [{ image: art("none.png") }, { image: art("half.png") }] });
+  await add(page, { images: [{ image: art("half.png") }] });
   await call(page, "remove", id);
   await open(page, "none.png");
+  expect(await call(page, "errors")).toEqual([]);
+  // One of its two actors is still there.
+  await open(page, "half.png");
+  expect(await call(page, "errors")).toEqual(["RENDERER:IMAGE_LOAD_FAILED /art/half.png"]);
   await add(page, { images: [{ image: art("nothing.png") }] });
   await call(page, "stop");
   await open(page, "nothing.png");
-  expect(await call(page, "errors")).toEqual([]);
+  expect(await call(page, "errors")).toHaveLength(1);
 });
 
 test("a preloaded picture is drawn in the first frame of its actor", async ({ page }) => {
