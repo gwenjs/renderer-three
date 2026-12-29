@@ -265,12 +265,14 @@ test("a file larger than the limit of the GPU keeps its size and its parts", asy
   await add(page, { images: [{ image: SHEET, frame: [0, 10, 20, 10] }] });
   expect(problems.splice(0)).toEqual([expect.stringContaining("Texture has been resized")]);
   expect(await extent(page, BACK)).toEqual([-10, -5, 20, 10]);
+  // The last two are on the edges beside blue and beside red.
   const inside = [
     [-8, 0],
     [0, 0],
-    [7, 0],
+    [9, 0],
+    [0, -5],
   ] as const;
-  expect(await colours(page, inside)).toEqual([WHITE, WHITE, WHITE]);
+  expect(await colours(page, inside)).toEqual([WHITE, WHITE, WHITE, WHITE]);
 });
 
 test("a picture with a side of zero or less, of its box, its part or a copy, draws nothing", async ({
