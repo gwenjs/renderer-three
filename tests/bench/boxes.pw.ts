@@ -79,6 +79,8 @@ test("1,000 moving boxes, or pictures of one file, cost at most 2 times one mesh
   }
   process.stdout.write(`FRAME_MS ${JSON.stringify(passes)}\n`);
   const [one, each] = [median(passes.one), median(passes.each)];
+  // The two limits start from `one`: too slow, it would hide the price of the looks. In CI it was at most 0.49.
+  expect(one / each, "one mesh for all, of one mesh for each").toBeLessThan(0.6);
   for (const looks of ["boxes", "images"] as const) {
     const cost = median(passes[looks]);
     // `soft`: a fault is told by each limit that sees it, not only by the first.
