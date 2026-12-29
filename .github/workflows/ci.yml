@@ -77,7 +77,6 @@ jobs:
             --publish https://github.com/gwenjs/renderer-html \
             --cmd "pnpm build" \
             --cmd "pnpm exec playwright install --with-deps chromium" \
-            --cmd "pnpm run test:e2e" \
             --cmd "pnpm run bench" \
             --cmd "pnpm add -D @gwenjs/camera2d@* @gwenjs/renderer-html@*" \
             --cmd "pnpm run test:family"

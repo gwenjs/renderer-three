@@ -55,6 +55,8 @@ export const Crowd = defineScene("crowd", () => {
         v += 4;
       }
       corners.needsUpdate = true;
+      const from = performance.now();
+      while (performance.now() - from < 8);
     };
     scene.add(mesh);
   };
