@@ -43,7 +43,7 @@ The module registers the plugin and auto-imports `useThree` and `useThreeObject`
 
 `bundle-budget.json` holds the measured size of the plugin bundle and the budget the `bundle` test enforces. Every bump of `three` re-runs the measurement in the same PR: `node scripts/measure-bundle.mjs --write`, after `pnpm build`. A bump also changes the names of the `three` entry: run `pnpm exec gwen-conformance check --profile plugin --write` to rewrite `public-api.snap.json`, then `node scripts/readme-three-names.mjs --write` to regenerate the block below.
 
-`pnpm bench`, after `pnpm build`, measures a frame with 1,000 moving boxes against one mesh for all and one mesh for each. The CI runs it too. It reads a clock, so its limits compare the three ways in one run.
+`pnpm bench`, after `pnpm build`, measures a frame with 1,000 moving boxes against one mesh for all and one mesh for each. The CI runs it too. It reads a clock, so its limits compare the ways in one run: at most 2 times one mesh for all, and less than a tenth of the way from there to one mesh for each. `pnpm test:e2e` counts the draw calls.
 
 ## The three entry
 

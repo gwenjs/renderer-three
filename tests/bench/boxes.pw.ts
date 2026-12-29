@@ -2,7 +2,8 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-const ROUNDS = 5;
+const WAYS = ["boxes", "images", "one", "each"] as const;
+const PASSES = 3;
 const WARM_UP = 120;
 const FRAMES = 300;
 
@@ -29,7 +30,12 @@ async function frameCost(page: Page, draw: string): Promise<number> {
   return kept.reduce((sum, cost) => sum + cost, 0) / kept.length;
 }
 
-test("1,000 moving boxes, or pictures of one file, cost at most 2 times one mesh for all, and less than half of one mesh for each", async ({
+/** The middle value: one slow pass, or one lucky pass, does not move it. */
+function median(costs: readonly number[]): number {
+  return [...costs].sort((a, b) => a - b)[Math.floor(costs.length / 2)] ?? Number.NaN;
+}
+
+test("1,000 moving boxes, or pictures of one file, cost at most 2 times one mesh for all, and less than a tenth of the way to one mesh for each", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -61,15 +67,24 @@ test("1,000 moving boxes, or pictures of one file, cost at most 2 times one mesh
         run(time);
       });
   });
-  const best = { boxes: Infinity, images: Infinity, one: Infinity, each: Infinity };
-  for (let round = 0; round < ROUNDS; round += 1) {
-    for (const draw of ["boxes", "images", "one", "each"] as const) {
-      best[draw] = Math.min(best[draw], await frameCost(page, draw));
-    }
+  const passes: Record<(typeof WAYS)[number], number[]> = {
+    boxes: [],
+    images: [],
+    one: [],
+    each: [],
+  };
+  // One pass after the other: a slow moment of the machine is in one value of each way.
+  for (let pass = 0; pass < PASSES; pass += 1) {
+    for (const way of WAYS) passes[way].push(await frameCost(page, way));
   }
-  process.stdout.write(`FRAME_MS ${JSON.stringify(best)}\n`);
+  process.stdout.write(`FRAME_MS ${JSON.stringify(passes)}\n`);
+  const [one, each] = [median(passes.one), median(passes.each)];
   for (const looks of ["boxes", "images"] as const) {
-    expect(best[looks], looks).toBeLessThanOrEqual(2 * best.one);
-    expect(best[looks], looks).toBeLessThan(best.each / 2);
+    const cost = median(passes[looks]);
+    // `soft`: a fault is told by each limit that sees it, not only by the first.
+    expect.soft(cost, looks).toBeLessThanOrEqual(2 * one);
+    // One mesh for all is the least that these squares cost: what is over it is the price of the looks.
+    const limit = one + (each - one) / 10;
+    expect.soft(cost, `${looks}, a tenth of the way to one mesh for each`).toBeLessThan(limit);
   }
 });
