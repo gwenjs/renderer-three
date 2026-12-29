@@ -335,13 +335,11 @@ describe("a keepAlive scene that sleeps while an object waits", () => {
     expect(await picture(object)).toBe(PLACE);
   });
 
-  it("it wakes before its pose: still not drawn away, then at its place", async () => {
+  it("no step runs in the sleep: at its place from the first picture of the wake", async () => {
     const { object, picture, back } = await sleeping();
     expect(await picture(object)).toBe(HIDDEN);
     await back();
-    // Placed one picture earlier from gwenjs/gwen#2130 on. Never at another place.
-    expect([HIDDEN, PLACE]).toContain(await picture(object));
-    expect(await picture(object, STEP)).toBe(PLACE);
+    expect([await picture(object), await picture(object, STEP)]).toEqual([PLACE, PLACE]);
   });
 });
 
