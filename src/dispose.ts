@@ -17,11 +17,11 @@ function isTexture(value: unknown): boolean {
 }
 
 /**
- * Dispose every geometry, material and material texture under `root`, each one once.
+ * Dispose every geometry, material and material texture under `root`, each one once, except those that `isFree` names.
  * A texture is released only when it sits on a material property such as `map`; uniform textures and `scene.background` or `scene.environment` are not.
  */
-export function disposeSceneResources(root: Object3D): void {
-  for (const item of collectResources(root)) item.dispose();
+export function disposeSceneResources(root: Object3D, isFree: (item: Disposable) => boolean): void {
+  for (const item of collectResources(root)) if (!isFree(item)) item.dispose();
 }
 
 /** Every geometry, material and material texture under `root`, each one once. */
@@ -55,7 +55,8 @@ export interface ResourceCounts {
   release(root: Object3D, dispose: boolean): void;
 }
 
-export function createResourceCounts(): ResourceCounts {
+/** `onDispose` hears of each resource that `release` disposes. */
+export function createResourceCounts(onDispose: (item: Disposable) => void): ResourceCounts {
   const uses = new Map<Disposable, number>();
   return {
     retain(root) {
@@ -68,7 +69,9 @@ export function createResourceCounts(): ResourceCounts {
         if (used > 1) uses.set(item, used - 1);
         else {
           uses.delete(item);
-          if (dispose) item.dispose();
+          if (!dispose) continue;
+          item.dispose();
+          onDispose(item);
         }
       }
     },

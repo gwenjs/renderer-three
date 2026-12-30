@@ -4,6 +4,7 @@ import { Camera, Scene, WebGLRenderer } from "three";
 import { createBindings } from "./bindings.js";
 import type { PoseReaders } from "./bindings.js";
 import { createResourceCounts, disposeSceneResources } from "./dispose.js";
+import type { Disposable } from "./dispose.js";
 import { GwenRendererThreeError, RendererThreeErrorCodes } from "./errors.js";
 import type { RendererLike, ThreeRendererOptions, ThreeRendererService } from "./types.js";
 
@@ -25,7 +26,13 @@ export function createThreeService(
     [layerName]: { order: options.order ?? 0, coordinate: "world" },
   };
   const scene = new Scene();
-  const resources = createResourceCounts();
+  let draws = 0;
+  /**
+   * The value of `draws` when a resource was disposed. An object added to `scene` by hand has no use
+   * count, so it can still hold that resource: the next draw puts it back on the graphics card.
+   */
+  const disposedAt = new WeakMap<Disposable, number>();
+  const resources = createResourceCounts((item) => void disposedAt.set(item, draws));
   const bindings = createBindings(scene, readers, resources);
   const cameras: Camera[] = [];
   let canvas: HTMLCanvasElement | undefined;
@@ -77,7 +84,7 @@ export function createThreeService(
     unmount() {
       if (canvas === undefined) return;
       bindings.showAll();
-      disposeSceneResources(scene);
+      disposeSceneResources(scene, (item) => disposedAt.get(item) === draws);
       bindings.clear();
       gpu?.dispose();
       gpu?.forceContextLoss();
@@ -135,6 +142,7 @@ export function createThreeService(
         gpu.setViewport(left, bottom, w, h);
         gpu.setScissor(left, bottom, w, h);
         gpu.render(scene, camera);
+        draws += 1;
       }
     },
   };
