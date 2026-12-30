@@ -32,9 +32,9 @@ For a headless test, pass `createRenderer` in the plugin options. It returns an 
 
 ## Stop and hot reload
 
-`engine.stop()` removes the canvas and calls `dispose` and `forceContextLoss` on the renderer. It also disposes every geometry, material and texture under the scene, each one once. If the end of an actor has just disposed one, the stop does not dispose it again, unless a picture was drawn since: an object that you added to `scene` can still use it, and three.js then puts it back on the graphics card. A texture is released when it sits on a material property such as `map`; a texture used as `scene.background`, as `scene.environment` or as a uniform is not. Detach an object first if you want to keep it: `detach()` removes it from the scene before the stop.
+`engine.stop()` removes the canvas and calls `dispose` and `forceContextLoss` on the renderer. It also disposes every geometry, material and texture under the scene, each one once. If the end of an actor has just disposed one, the stop does not dispose it again, unless a picture was drawn since: an object that you added to `scene` can still use it, and three.js then puts it back on the graphics card. A texture is released when it sits on a material property such as `map`; a texture used as `scene.background`, as `scene.environment` or as a uniform is not. To keep an object, call `detach()` before the stop, or attach it with `useThree({ dispose: false })`: the stop ends the actor first, and that only detaches the object. Its resources are then yours to dispose.
 
-Removing the plugin (`unuse`) tears the same things down, and installing it again mounts a new canvas.
+Removing the plugin (`unuse`) tears the same things down, but it ends no actor: the resources of an object that is still attached are disposed, even with `dispose: false`. Installing the plugin again mounts a new canvas.
 
 ## The three entry
 

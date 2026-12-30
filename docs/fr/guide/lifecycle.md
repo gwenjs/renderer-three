@@ -32,9 +32,9 @@ Pour un test sans interface, passez `createRenderer` dans les options du plugin.
 
 ## Arrêt et rechargement à chaud
 
-`engine.stop()` retire le canvas et appelle `dispose` et `forceContextLoss` sur le renderer. Il libère aussi chaque géométrie, matériau et texture sous la scène, une seule fois chacun. Si la fin d'un acteur vient d'en libérer un, l'arrêt ne le libère pas de nouveau, sauf si une image a été dessinée depuis : un objet que vous avez ajouté à `scene` peut encore l'utiliser, et three.js le remet alors sur la carte graphique. Une texture est libérée quand elle est posée sur une propriété de matériau comme `map` ; une texture utilisée comme `scene.background`, comme `scene.environment` ou comme uniform ne l'est pas. Détachez d'abord un objet que vous voulez garder : `detach()` le retire de la scène avant l'arrêt.
+`engine.stop()` retire le canvas et appelle `dispose` et `forceContextLoss` sur le renderer. Il libère aussi chaque géométrie, matériau et texture sous la scène, une seule fois chacun. Si la fin d'un acteur vient d'en libérer un, l'arrêt ne le libère pas de nouveau, sauf si une image a été dessinée depuis : un objet que vous avez ajouté à `scene` peut encore l'utiliser, et three.js le remet alors sur la carte graphique. Une texture est libérée quand elle est posée sur une propriété de matériau comme `map` ; une texture utilisée comme `scene.background`, comme `scene.environment` ou comme uniform ne l'est pas. Pour garder un objet, appelez `detach()` avant l'arrêt, ou attachez-le avec `useThree({ dispose: false })` : l'arrêt termine d'abord l'acteur, ce qui ne fait que détacher l'objet. C'est alors à vous de libérer ses ressources.
 
-Retirer le plugin (`unuse`) démonte les mêmes éléments, et le réinstaller monte un nouveau canvas.
+Retirer le plugin (`unuse`) démonte les mêmes éléments, mais ne termine aucun acteur : les ressources d'un objet encore attaché sont libérées, même avec `dispose: false`. Réinstaller le plugin monte un nouveau canvas.
 
 ## L'entrée three
 
