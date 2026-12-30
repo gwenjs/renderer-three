@@ -13,5 +13,5 @@
     }
   },
   "include": ["src", "tests", "fixtures", "vitest.config.ts", "vitest.wasm.config.ts", "vite.config.ts"],
-  "exclude": ["fixtures/app-2d-family", "tests/family"]
+  "exclude": ["fixtures/app-2d-family", "tests/family", "tests/drawing"]
 }

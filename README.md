@@ -45,6 +45,14 @@ The module registers the plugin and auto-imports `useThree` and `useThreeObject`
 
 `pnpm bench`, after `pnpm build`, measures a frame with 1,000 moving boxes against one mesh for all and one mesh for each. The CI runs it too. It reads a clock, so its limits compare the ways in one run: at most 2 times one mesh for all, and less than a tenth of the way from one mesh for all to one mesh for each. `pnpm test:e2e` counts the draw calls.
 
+`pnpm test:drawing` runs the [drawing suite](https://github.com/gwenjs/gwen/blob/v1-alpha/docs/kit/plugin-conformance.md#drawing-suite-drawing) that all the renderers of GWEN share. It needs the latest stack and `@gwenjs/cli`, which is not in `package.json`. Take `scripts/stack` of gwenjs/gwen and the `stack-tarballs` of its latest green run, then work in a copy of this repository: `package.json` and `pnpm-lock.yaml` change there, and those changes are not to be committed.
+
+```sh
+node <gwen>/scripts/stack/registry.mjs run --out <stack-tarballs> --satellite <copy> \
+  --publish https://github.com/gwenjs/cli \
+  --cmd "pnpm build" --cmd "pnpm add -D @gwenjs/cli" --cmd "pnpm test:drawing"
+```
+
 ## The three entry
 
 `@gwenjs/renderer-three/three` re-exports `three` at the pinned version (one copy of three.js for the game and the plugin). Names, regenerated at each `three` bump:
