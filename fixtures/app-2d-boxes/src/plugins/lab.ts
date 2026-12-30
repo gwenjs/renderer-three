@@ -9,6 +9,8 @@ export interface PieceProps {
   readonly at: readonly [x: number, y: number] | null;
   readonly turn?: number;
   readonly scale?: readonly [x: number, y: number];
+  /** It moves from its first step, in units by second, between 200 on the left and 200 on the right. */
+  readonly speed?: number;
 }
 
 /** What the Playwright spec drives. */
@@ -29,6 +31,10 @@ export interface BoardLab {
   retake(props: PieceProps): number;
   /** Adds a red three.js plane of the game at (0, 0, z), 60 by 60, at a draw order. */
   plane(order: number, z?: number): void;
+  /** Covers each view with black and white squares of one pixel of the canvas. */
+  chessboard(): void;
+  /** Where gwen put the last actor with a speed, for the last picture: between its two last steps. */
+  place(): number;
   /** Points a camera at (x, 0). `null`: the game has no camera. */
   look(x: number | null): void;
   /** Splits the screen in two viewports, `main` and `right`: at half its width, or at this part of it. */

@@ -4,7 +4,12 @@ import { defineScene, useScenes } from "#gwen/scene";
 import { onUpdate } from "#gwen/system";
 import { useThreeObject } from "@gwenjs/renderer-three";
 import { preloadImage } from "@gwenjs/renderer-three/visual";
-import { Mesh, MeshBasicMaterial, PlaneGeometry } from "@gwenjs/renderer-three/three";
+import {
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  ShaderMaterial,
+} from "@gwenjs/renderer-three/three";
 import { GwenError } from "@gwenjs/schema";
 import type { EntityId } from "@gwenjs/schema";
 import { Piece, PiecePool } from "../actors/piece.js";
@@ -40,6 +45,22 @@ export const Board = defineScene(
       ),
     ).object;
     plane.visible = false;
+    const squares = useThreeObject(
+      new Mesh(
+        new PlaneGeometry(2, 2),
+        new ShaderMaterial({
+          depthTest: false,
+          vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }",
+          fragmentShader: `void main() {
+            vec2 at = floor(gl_FragCoord.xy);
+            gl_FragColor = vec4(vec3(mod(at.x + at.y, 2.0)), 1.0);
+          }`,
+        }),
+      ),
+    ).object;
+    squares.visible = false;
+    squares.frustumCulled = false;
+    lab.chessboard = () => (squares.visible = true);
     lab.add = (props) => made(() => pieces.spawn(props));
     lab.remove = (id) => pieces.despawn(idOf(id));
     lab.change = (id, look, change) => lookup.get(idOf(id))?.looks[look]?.set(change);

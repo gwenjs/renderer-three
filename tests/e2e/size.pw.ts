@@ -190,6 +190,11 @@ test("a game with its own size, hidden then shown: the canvas fills the element"
   ).toEqual([GREEN, GREEN]);
   expect(await give(page, { display: "none" })).toEqual([0, 0]);
   expect(await give(page, { display: "block" })).toEqual([320, 180]);
+  // The page stretches the picture: its number of pixels is the one of the game.
+  const own = await page
+    .locator(CANVAS)
+    .evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height]);
+  expect(own).toEqual([640, 360]);
 });
 
 test("a game with its own size, in an element of 0, 180, 0 then 90: the canvas takes the height that is there", async ({
@@ -212,10 +217,11 @@ test("a size that gwen gives later replaces the first one, in an element of 0", 
   expect(await give(page, { width: "320px", height: "180px" })).toEqual([320, 180]);
 });
 
-test("at a density of 1.25, an element that changes its size gets no scroll bar", async () => {
+/** Run `play` in a browser at this density, with the scroll bars of a desktop. */
+async function onScreen(density: number, play: (page: Page) => Promise<void>): Promise<void> {
   const browser = await chromium.launch({
     args: [
-      "--force-device-scale-factor=1.25",
+      `--force-device-scale-factor=${density}`,
       "--use-angle=swiftshader",
       "--enable-unsafe-swiftshader",
     ],
@@ -223,6 +229,15 @@ test("at a density of 1.25, an element that changes its size gets no scroll bar"
   });
   try {
     const page = await browser.newPage({ viewport: null });
+    await play(page);
+    expect(await page.evaluate(() => devicePixelRatio)).toBe(density);
+  } finally {
+    await browser.close();
+  }
+}
+
+test("at a density of 1.25, an element that changes its size gets no scroll bar", async () => {
+  await onScreen(1.25, async (page) => {
     await openEmbedded(page, "#game { overflow: auto }");
     for (const [width, height] of [
       [200.6, 150.6],
@@ -241,7 +256,48 @@ test("at a density of 1.25, an element that changes its size gets no scroll bar"
         ]);
       expect(bars).toEqual([0, 0]);
     }
-  } finally {
-    await browser.close();
-  }
+  });
 });
+
+test("at a density of 1.25, the size can come from an element deeper than the canvas: the browser tells no error", async () => {
+  await onScreen(1.25, async (page) => {
+    await openEmbedded(page, "#game { width: 299px; height: 180px }", "?deep");
+    const errors = await page.evaluateHandle(() => {
+      const told: string[] = [];
+      addEventListener("error", ({ message }) => told.push(message));
+      return told;
+    });
+    const own = (): Promise<number> =>
+      page.locator(CANVAS).evaluate((canvas: HTMLCanvasElement) => canvas.width);
+    const before = await own();
+    for (const width of [300, 301, 302, 303]) await give(page, { width: `${width}px` });
+    expect(await own()).toBeGreaterThan(before);
+    expect(await errors.jsonValue()).toEqual([]);
+  });
+});
+
+for (const [density, near, further] of [
+  [1, [201, 151], 2],
+  [3, [602, 452], 1],
+] as const) {
+  test(`at a density of ${density}, a game with its own size takes the pixels of an element that has nearly that size, and keeps its own in another one`, async () => {
+    await onScreen(density, async (page) => {
+      await openEmbedded(
+        page,
+        "#game { position: absolute; left: 0; top: 0; width: 200px; height: 150px }",
+        "?200x150",
+      );
+      const own = [200 * density, 150 * density];
+      const seen: number[][] = [];
+      for (const more of [0, 0.5, further, 60]) {
+        await give(page, { width: `${200 + more}px`, height: `${150 + more}px` });
+        seen.push(
+          await page
+            .locator(CANVAS)
+            .evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height]),
+        );
+      }
+      expect(seen).toEqual([own, near, own, own]);
+    });
+  });
+}
