@@ -6,7 +6,7 @@ import { defineScene, onEnter } from "#gwen/scene";
 import { startScenes } from "@gwenjs/core/testing";
 import { installMover, Mover3DActor, spawnMover } from "./support/actors.js";
 import { closeSessions, MAIN_CAMERA, openSession } from "./support/host.js";
-import { inScene } from "./support/scene.js";
+import { disposals, inScene } from "./support/scene.js";
 
 afterEach(closeSessions);
 
@@ -181,5 +181,69 @@ describe("teardown", () => {
       { geometry: 1, material: 1 },
       { geometry: 1, material: 1 },
     ]);
+  });
+});
+
+describe("a stop after the end of an actor that shares its resources with an object added to the scene", () => {
+  /** An actor and an object of the scene with one geometry, one material and one texture, drawn once. */
+  async function sharing(owned = false) {
+    const session = await openSession(true, 60, owned);
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    await installMover(session);
+    engine.inject("cameraManager").set("main", MAIN_CAMERA);
+    const gone = { geometry: disposals(), material: disposals(), texture: disposals() };
+    const map = gone.texture.watch(new DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1));
+    const material = gone.material.watch(new MeshBasicMaterial({ map }));
+    const geometry = gone.geometry.watch(new BoxGeometry());
+    engine.inject("renderer:three").scene.add(new Mesh(geometry, material));
+    const object = new Mesh(geometry, material);
+    let despawn = (): void => {};
+    if (owned) {
+      const Hangar = defineScene("Hangar", () => {
+        const movers = useActor(Mover3DActor);
+        onEnter(() => void movers.spawn({ object }));
+      });
+      await startScenes(engine, (registry) => registry.register(Hangar), "Hangar");
+    } else despawn = spawnMover(session, { object }).despawn;
+    await session.handle.advance(1, FRAME);
+    expect(session.stub.named("render")).toHaveLength(1);
+    /** The `dispose` events of the geometry, of the material and of the texture. */
+    const counts = () => [gone.geometry.count, gone.material.count, gone.texture.count];
+    return { session, despawn, counts };
+  }
+
+  it("a despawn just before the stop: each one is disposed once", async () => {
+    const { session, despawn, counts } = await sharing();
+    despawn();
+    expect(counts()).toEqual([1, 1, 1]);
+    await session.handle.dispose();
+    expect(counts()).toEqual([1, 1, 1]);
+  });
+
+  it("an actor of a scene, which ends in the stop: each one is disposed once", async () => {
+    const { session, counts } = await sharing(true);
+    await session.handle.dispose();
+    expect(counts()).toEqual([1, 1, 1]);
+  });
+
+  it("a picture with no active camera draws nothing: each one is disposed once", async () => {
+    const { session, despawn, counts } = await sharing();
+    despawn();
+    session.handle.engine.inject("cameraManager").set("main", { ...MAIN_CAMERA, active: false });
+    await session.handle.advance(1, FRAME);
+    expect(session.stub.named("render")).toHaveLength(1);
+    await session.handle.dispose();
+    expect(counts()).toEqual([1, 1, 1]);
+  });
+
+  it("a picture drawn after the despawn takes them back: the stop disposes each one again", async () => {
+    const { session, despawn, counts } = await sharing();
+    despawn();
+    await session.handle.advance(1, FRAME);
+    expect(session.stub.named("render")).toHaveLength(2);
+    expect(counts()).toEqual([1, 1, 1]);
+    await session.handle.dispose();
+    expect(counts()).toEqual([2, 2, 2]);
   });
 });
