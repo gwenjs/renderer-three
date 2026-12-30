@@ -31,8 +31,10 @@ export interface BoardLab {
   plane(order: number, z?: number): void;
   /** Points a camera at (x, 0). `null`: the game has no camera. */
   look(x: number | null): void;
-  /** Splits the screen in a left and a right viewport. */
-  split(): void;
+  /** Splits the screen in two viewports, `main` and `right`: at half its width, or at this part of it. */
+  split(at?: number, down?: boolean): void;
+  /** Points a camera at (0, 0) in each of these viewports. The other ones have none. */
+  film(viewports: readonly string[]): void;
   /** Adds a small viewport with a camera, over the top right corner of `main`: 256 by 144. */
   minimap(): void;
   push(scene: "menu" | "cave"): Promise<{ readonly ok: boolean }>;
@@ -53,31 +55,36 @@ export default definePlugin(() => ({
   name: "board:lab",
   setup(engine) {
     const cameras = engine.inject("cameraManager");
-    lab.look = (x) => {
-      cameras.clearFrame();
-      if (x === null) return;
-      cameras.set("main", {
+    const point = (viewportId: string, x: number): void =>
+      cameras.set(viewportId, {
         worldTransform: { position: { x, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } },
         projection: { type: "orthographic", zoom: 1, near: -1000, far: 1000 },
-        viewportId: "main",
+        viewportId,
         active: true,
         priority: 0,
       });
+    lab.look = (x) => {
+      cameras.clearFrame();
+      if (x !== null) point("main", x);
     };
-    lab.split = () => {
+    lab.film = (ids) => {
+      cameras.clearFrame();
+      for (const id of ids) point(id, 0);
+    };
+    lab.split = (at = 0.5, down = false) => {
       const viewports = engine.inject("viewportManager");
-      viewports.set("main", { x: 0, y: 0, width: 0.5, height: 1 });
-      viewports.set("right", { x: 0.5, y: 0, width: 0.5, height: 1 });
+      const [width, height] = down ? [1, at] : [at, 1];
+      viewports.set("main", { x: 0, y: 0, width, height });
+      viewports.set(
+        "right",
+        down
+          ? { x: 0, y: at, width: 1, height: 1 - at }
+          : { x: at, y: 0, width: 1 - at, height: 1 },
+      );
     };
     lab.minimap = () => {
       engine.inject("viewportManager").set("mini", { x: 0.8, y: 0, width: 0.2, height: 0.2 });
-      cameras.set("mini", {
-        worldTransform: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } },
-        projection: { type: "orthographic", zoom: 1, near: -1000, far: 1000 },
-        viewportId: "mini",
-        active: true,
-        priority: 0,
-      });
+      point("mini", 0);
     };
     if (location.search !== "?bare") lab.look(0);
     window.boardLab = lab;

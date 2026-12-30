@@ -2,7 +2,7 @@
 /** Where the looks can be called, and what they refuse (#28). `tests/e2e` reads the drawing. */
 import { defineActor, useActor } from "#gwen/actor";
 import { getCurrentScope } from "@gwenjs/kit";
-import type { IGwenScope } from "@gwenjs/schema";
+import type { IGwenScope, RenderView } from "@gwenjs/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Mesh } from "../src/three.js";
 import type { Scene } from "../src/three.js";
@@ -210,6 +210,35 @@ describe("useBox", () => {
       [0, 900, 1600, 300],
       [800, 0, 800, 900],
     ]);
+  });
+
+  it("with no camera, two halves of 401 pixels take each pixel once, and the rectangles are not made again", async () => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    const service = engine.inject("renderer:three");
+    const seen: (readonly RenderView["pixelRect"][])[] = [];
+    const draw = service.renderViews;
+    service.renderViews = (views, alpha) => {
+      seen.push(views.map((view) => view.pixelRect));
+      draw(views, alpha);
+    };
+    const viewports = engine.inject("viewportManager");
+    viewports.set("main", { x: 0, y: 0, width: 0.5, height: 1 });
+    viewports.set("right", { x: 0.5, y: 0, width: 0.5, height: 1 });
+    const Box = defineActor("VisualHalves", () => {
+      useBox(LOOK);
+    });
+    await engine.use(Box.plugin);
+    engine.run(() => useActor(Box).spawn());
+    session.sizes.emit(401, 600, 1);
+    await session.handle.advance(2, 1 / 60);
+    const [before, after] = seen.slice(-2);
+    expect(after).toEqual([
+      { x: 0, y: 0, width: 201, height: 600 },
+      { x: 201, y: 0, width: 200, height: 600 },
+    ]);
+    expect(after?.map((rect, i) => rect === before?.[i])).toEqual([true, true]);
   });
 });
 
