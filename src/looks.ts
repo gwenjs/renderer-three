@@ -1,5 +1,6 @@
 import type {
   EntityId,
+  GwenPluginEngine,
   ScreenInfoStore,
   TransformReader2D,
   TransformRef2D,
@@ -276,6 +277,7 @@ const looks = /* @__PURE__ */ new WeakMap<ThreeRendererService, Looks>();
 
 /** The looks of `service`, made with the first one. From then on it draws with no camera too. */
 export function looksOf(
+  engine: Pick<GwenPluginEngine, "tryInject">,
   service: ThreeRendererService,
   poses: TransformReader2D,
   viewports: ViewportStore,
@@ -284,7 +286,7 @@ export function looksOf(
   const found = looks.get(service);
   if (found !== undefined) return found;
   const made = createLooks(service, poses);
-  drawWithoutCamera(service, viewports, screen);
+  drawWithoutCamera(engine, service, viewports, screen);
   looks.set(service, made);
   return made;
 }
