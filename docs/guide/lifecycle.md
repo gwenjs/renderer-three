@@ -2,7 +2,18 @@
 
 ## The canvas
 
-The plugin creates its own canvas and removes it. When the engine starts, the render host mounts the renderer and the host root holds exactly one `<canvas data-gwen-layer="renderer:three:world">` (the layer name is the `layer` option). The canvas is `100%` wide and high; the host orders it among the other renderers with the `order` option. A plugin installed after the start is mounted at once.
+The plugin creates its own canvas and removes it. When the engine starts, the render host mounts the renderer and the host root holds exactly one `<canvas data-gwen-layer="renderer:three:world">` (the layer name is the `layer` option). The canvas fills the root; the host orders it among the other renderers with the `order` option. A plugin installed after the start is mounted at once.
+
+### The size in the page
+
+Each side of the canvas is `100%` of the root. Where that is 0, the canvas takes the size that gwen gives: this is the height of a `body` that writes none. So a page with no CSS shows the game. The renderer writes these two sides again each time gwen gives a size: give your size to the root, not to the canvas. Where a side is `100%` of 0, that size also wins over a smaller `min-height` or `min-width` of your page on `canvas`.
+
+Two pages need a line of CSS:
+
+- **No CSS at all.** The browser gives `body` a margin, so the page can get a scroll bar. When that bar takes a part of the width, the picture is a little squeezed and blurred. Add `body { margin: 0 }`.
+- **A text or a padding in a `body` with no height.** The canvas has the height of the text and of the padding, so the picture is squashed. Give a height to `body` with `html, body { height: 100%; margin: 0 }`, or put the game in an element of its own, with a size.
+
+This is measured in Chromium. In Firefox and in WebKit, only the CSS rule of the canvas was measured, on a page with no game: it gives the same sizes.
 
 The renderer lives inside the plugin of one engine: two engines on one page have two canvases, and stopping one leaves the other drawing.
 

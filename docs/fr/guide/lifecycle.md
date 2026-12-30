@@ -2,7 +2,18 @@
 
 ## Le canvas
 
-Le plugin crée son propre canvas et le retire. Au démarrage du moteur, l'hôte de rendu monte le renderer et la racine de l'hôte contient exactement un `<canvas data-gwen-layer="renderer:three:world">` (le nom de la couche est l'option `layer`). Le canvas fait `100%` de large et de haut ; l'hôte l'ordonne parmi les autres renderers avec l'option `order`. Un plugin installé après le démarrage est monté tout de suite.
+Le plugin crée son propre canvas et le retire. Au démarrage du moteur, l'hôte de rendu monte le renderer et la racine de l'hôte contient exactement un `<canvas data-gwen-layer="renderer:three:world">` (le nom de la couche est l'option `layer`). Le canvas remplit la racine ; l'hôte l'ordonne parmi les autres renderers avec l'option `order`. Un plugin installé après le démarrage est monté tout de suite.
+
+### La taille dans la page
+
+Chaque côté du canvas fait `100%` de la racine. Là où cela donne 0, le canvas prend la taille que gwen donne : c'est la hauteur d'un `body` qui n'en écrit pas. Une page sans CSS montre donc le jeu. Le renderer écrit de nouveau ces deux côtés chaque fois que gwen donne une taille : donnez votre taille à la racine, pas au canvas. Là où un côté fait `100%` de 0, cette taille l'emporte aussi sur un `min-height` ou un `min-width` plus petit que votre page met sur `canvas`.
+
+Deux pages ont besoin d'une ligne de CSS :
+
+- **Aucun CSS.** Le navigateur donne une marge à `body`, donc la page peut avoir une barre de défilement. Quand cette barre prend une partie de la largeur, l'image est un peu écrasée et floue. Ajoutez `body { margin: 0 }`.
+- **Un texte ou un padding dans un `body` sans hauteur.** Le canvas a la hauteur du texte et du padding, donc l'image est écrasée. Donnez une hauteur à `body` avec `html, body { height: 100%; margin: 0 }`, ou mettez le jeu dans un élément à lui, avec une taille.
+
+C'est mesuré dans Chromium. Dans Firefox et dans WebKit, seule la règle CSS du canvas a été mesurée, sur une page sans jeu : elle donne les mêmes tailles.
 
 Le renderer vit dans le plugin d'un seul moteur : deux moteurs dans une page ont deux canvas, et arrêter l'un laisse l'autre dessiner.
 

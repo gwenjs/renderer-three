@@ -8,6 +8,20 @@ import type { Disposable } from "./dispose.js";
 import { GwenRendererThreeError, RendererThreeErrorCodes } from "./errors.js";
 import type { RendererLike, ThreeRendererOptions, ThreeRendererService } from "./types.js";
 
+/** Any number above the pixels of a screen: it takes 1px past every size. */
+const FAR = 1_000_000;
+
+/**
+ * A side of the canvas in the page: `100%` of the root of the game, or `size`, the one that gwen gives,
+ * where `100%` is 0, as in a `body` that writes no height.
+ *
+ * `1px - 100%` tells the two apart. With a root of 1px or more it is 0 or less, so `max` keeps `100%`.
+ * With a root of 0 it is 1px, and `FAR` times 1px is more than `size`, so `min` keeps `size`.
+ *
+ * It is CSS, not a measure in `resize`: a root can take a size after the last `resize` of gwen.
+ */
+const sideOf = (size: number): string => `max(100%, min(${size}px, (1px - 100%) * ${FAR}))`;
+
 function createCamera(): Camera {
   const camera = new Camera();
   camera.matrixAutoUpdate = false;
@@ -46,6 +60,8 @@ export function createThreeService(
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     gpu.setSize(canvas.width, canvas.height, false);
+    canvas.style.width = sideOf(width);
+    canvas.style.height = sideOf(height);
   };
 
   return {
