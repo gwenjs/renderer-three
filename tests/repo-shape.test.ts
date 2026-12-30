@@ -153,10 +153,13 @@ describe("repository shape", () => {
     expect(uses.every((l) => /@[0-9a-f]{40}\b/.test(l))).toBe(true);
   });
 
-  it("the docs build runs on pull requests to main, deploy is skipped for them, they get their own group", () => {
+  it("the docs build runs on pull requests to main, only main is deployed, pull requests get their own group", () => {
     const docs = readText(".github/workflows/deploy-docs.yml");
     expect(docs).toMatch(/^ {2}pull_request:\n {4}branches:\n {6}- main$/m);
-    expect(docs).toMatch(/^ {2}deploy:\n {4}if: github\.event_name != 'pull_request'$/m);
+    expect(docs).toMatch(/^ {2}deploy:\n {4}if: github\.ref == 'refs\/heads\/main'$/m);
+    const build = docs.slice(docs.indexOf("  build:\n"), docs.indexOf("  deploy:\n"));
+    expect(build).toContain("run: pnpm docs:build");
+    expect(build).not.toMatch(/^ {4}if:/m);
     expect(docs).toContain("pages-pr-");
   });
 
@@ -214,13 +217,13 @@ describe("repository shape", () => {
     expect(config).toMatch(/exclude:\s*\[[^\]]*tests\/bundle-size\.test\.ts/);
   });
 
-  it("release-please manages the root package", () => {
+  it("the first release is 0.1.0, and release-please then follows the version of package.json", () => {
     const config = readJson("release-please-config.json");
-    const packages = isRecord(config.packages) ? config.packages : {};
-    const rootPackage = packages["."];
-    expect(isRecord(rootPackage) ? rootPackage["package-name"] : undefined).toBe(
-      "@gwenjs/renderer-three",
-    );
+    // Without it, release-please makes the first release 1.0.0.
+    expect(config).toHaveProperty("initial-version", "0.1.0");
+    expect(config).toHaveProperty(["packages", ".", "package-name"], "@gwenjs/renderer-three");
+    const { version } = readJson("package.json");
+    expect(readJson(".release-please-manifest.json")).toEqual({ ".": version });
   });
 
   it("the VitePress base is /renderer-three/", () => {
@@ -237,5 +240,18 @@ describe("repository shape", () => {
       "scripts/e2e-garage.mjs plugins: gwen({ root: appRoot })",
       "scripts/measure-bundle.mjs plugins: gwen({ root: appRoot })",
     ]);
+  });
+
+  it("only a push on main of this repository starts a release", () => {
+    const release = readText(".github/workflows/release.yml").replace(/\s+/g, " ");
+    expect(release).toContain("on: workflow_run:");
+    expect(release).toContain("branches: [main]");
+    // `branches` reads the name of the head: a branch of a fork can be named main too.
+    expect(release).toContain(
+      "release-please: name: Release Please runs-on: ubuntu-latest if: >- " +
+        "github.event.workflow_run.conclusion == 'success' && " +
+        "github.event.workflow_run.event == 'push' && " +
+        "github.event.workflow_run.head_repository.full_name == github.repository permissions:",
+    );
   });
 });
