@@ -1,4 +1,5 @@
-import type { RenderView, ScreenInfoStore, ViewportStore } from "@gwenjs/schema";
+import { writeViewportRect } from "@gwenjs/renderer-core";
+import type { GwenPluginEngine, RenderView, ScreenInfoStore, ViewportStore } from "@gwenjs/schema";
 import { Matrix4 } from "three";
 import type { ThreeRendererService } from "./types.js";
 
@@ -7,6 +8,7 @@ const DEPTH = 1000;
 
 /** Draw each viewport that no active camera sees from (0, 0) at zoom 1, with y down. */
 export function drawWithoutCamera(
+  engine: Pick<GwenPluginEngine, "tryInject">,
   service: ThreeRendererService,
   viewports: ViewportStore,
   screen: ScreenInfoStore,
@@ -30,21 +32,17 @@ export function drawWithoutCamera(
   const draw = service.renderViews;
   service.renderViews = (seen, alpha) => {
     views.length = 0;
-    for (const { id, region } of viewports.getAll().values()) {
+    for (const { id } of viewports.getAll().values()) {
       // In the order of the viewports: a small one over a big one is drawn after it.
       const before = views.length;
       for (const view of seen) if (view.viewportId === id) views.push(view);
       if (views.length > before) continue;
-      const { pixels, dpr } = screen.getOrCreateInfo(id);
-      const { width, height } = pixels;
+      const { width, height } = screen.getOrCreateInfo(id).pixels;
       if (width <= 0 || height <= 0) continue;
       const view = viewOf(id);
       const [w, h] = [width / 2, height / 2];
       view.projectionMatrix.set(projection.makeOrthographic(-w, w, -h, h, -DEPTH, DEPTH).elements);
-      view.pixelRect.x = (region.x / region.width) * width * dpr;
-      view.pixelRect.y = (region.y / region.height) * height * dpr;
-      view.pixelRect.width = width * dpr;
-      view.pixelRect.height = height * dpr;
+      writeViewportRect(engine, id, view.pixelRect);
       views.push(view);
     }
     draw(views, alpha);

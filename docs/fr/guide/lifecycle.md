@@ -23,7 +23,7 @@ Le renderer vit dans le plugin d'un seul moteur : deux moteurs dans une page ont
 
 Sans caméra active, le canvas est effacé et rien n'est dessiné. Dans un build de développement, si la scène contient quelque chose à dessiner, un avertissement est journalisé par montage : `The three.js renderer has objects to draw but no active camera view.` Un build de production ne journalise rien.
 
-Dès qu'un jeu a appelé `useBox` ou `useImage` de [l'entrée visual](./../api/index.md#l-entree-visual), chaque viewport sans caméra active est dessiné depuis (0, 0) au zoom 1, sans l'avertissement.
+Dès qu'un jeu a appelé `useBox` ou `useImage` de [l'entrée visual](./../api/index.md#l-entree-visual), chaque viewport sans caméra active est dessiné depuis (0, 0) au zoom 1, sans l'avertissement. Il prend les mêmes pixels du canvas qu'avec une caméra.
 
 ## Pas de WebGL2
 

@@ -64,6 +64,7 @@ function useLook<L extends VisualStyle>(
   const entity = useEntityId(name);
   const service = useService("renderer:three");
   const looks = looksOf(
+    useEngine(name),
     service,
     useService("transform:2d"),
     useService("viewportManager"),
