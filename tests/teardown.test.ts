@@ -247,3 +247,24 @@ describe("a stop after the end of an actor that shares its resources with an obj
     expect(counts()).toEqual([2, 2, 2]);
   });
 });
+
+describe("an object still attached with `dispose: false`", () => {
+  it.each([
+    ["a stop ends its actor first, so it disposes nothing", "stop", 0],
+    ["an unuse of the renderer ends no actor, so it disposes both resources", "unuse", 2],
+  ] as const)("%s", async (_, end, expected) => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    await installMover(session);
+    const gone = disposals();
+    const object = new Mesh(gone.watch(new BoxGeometry()), gone.watch(new MeshBasicMaterial()));
+    const { mover } = spawnMover(session, { options: { dispose: false }, object });
+    await session.handle.advance(1, FRAME);
+    expect(mover.three.object).toBe(object);
+    if (end === "stop") await engine.stop();
+    else await engine.unuse("@gwenjs/renderer-three");
+    expect(gone.count).toBe(expected);
+    expect(object.parent).toBeNull();
+  });
+});
