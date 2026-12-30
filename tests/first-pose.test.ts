@@ -33,14 +33,13 @@ interface ShotProps {
   readonly pose?: ThreeActorOptions["pose"];
   /** The node the factory adds, after `useThree`. @default "3d" */
   readonly node?: "3d" | "2d" | "none";
-  readonly dispose?: boolean;
 }
 
 const handles = new Map<Object3D, ThreeActorHandle>();
 
 const Shot = defineActor("FirstPoseShot", (props: ShotProps) => {
-  const { object, node = "3d", pose = "transform3d", dispose = true } = props;
-  const three = useThree({ pose, dispose });
+  const { object, node = "3d", pose = "transform3d" } = props;
+  const three = useThree({ pose });
   three.attach(object);
   handles.set(object, three);
   if (node === "3d") useTransform3D();
@@ -263,8 +262,9 @@ describe("while an object waits for its first pose", () => {
   it("a stop in the wait disposes its resources once", async () => {
     const gone = disposals();
     const mesh = new Mesh(gone.watch(new BoxGeometry()), gone.watch(new MeshBasicMaterial()));
-    const { session, picture } = await waiting();
-    spawn(session, { object: mesh, dispose: false });
+    const { session, id, picture } = await waiting();
+    // Not the `useThree` of an actor: when a stop ends the actor, its cleanup takes the object away.
+    session.handle.engine.inject("renderer:three").bind(id).attach(mesh);
     expect(await picture(mesh)).toBe(HIDDEN);
     await session.handle.engine.stop();
     expect(gone.count).toBe(2);
