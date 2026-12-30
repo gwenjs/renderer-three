@@ -64,9 +64,12 @@ jobs:
           github-token: ${{ github.token }}
       - name: Install the stack, build, run the Chromium specs
         run: |
+          # The drawing suite needs the CLI. It is not in package.json: each repository that installs this one
+          # from the throw-away registry would have to publish it first.
           cd "$RUNNER_TEMP"
           node "$GITHUB_WORKSPACE/.gwen-stack/scripts/stack/registry.mjs" run \
             --out "$RUNNER_TEMP/stack" --satellite "$GITHUB_WORKSPACE" \
+            --publish https://github.com/gwenjs/cli \
             --publish https://github.com/gwenjs/camera2D \
             --publish https://github.com/gwenjs/renderer-html \
             --cmd "pnpm build" \
@@ -74,7 +77,9 @@ jobs:
             --cmd "pnpm run test:e2e" \
             --cmd "pnpm run bench" \
             --cmd "pnpm add -D @gwenjs/camera2d@* @gwenjs/renderer-html@*" \
-            --cmd "pnpm run test:family"
+            --cmd "pnpm run test:family" \
+            --cmd "pnpm add -D @gwenjs/cli" \
+            --cmd "pnpm run test:drawing"
       - name: Upload Playwright results
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
