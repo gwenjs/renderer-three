@@ -6,6 +6,8 @@ import type { PoseReaders } from "./bindings.js";
 import { createResourceCounts, disposeSceneResources } from "./dispose.js";
 import type { Disposable } from "./dispose.js";
 import { GwenRendererThreeError, RendererThreeErrorCodes } from "./errors.js";
+import { countPixels, endOf, isBoxOf } from "./pixels.js";
+import type { PixelCounter, PixelSize } from "./pixels.js";
 import type { RendererLike, ThreeRendererOptions, ThreeRendererService } from "./types.js";
 
 /** Any number above the pixels of a screen: it takes 1px past every size. */
@@ -52,14 +54,33 @@ export function createThreeService(
   let canvas: HTMLCanvasElement | undefined;
   let gpu: RendererLike | undefined;
   let size: readonly [number, number, number] | undefined;
+  /** `size` in pixels of the screen. The canvas can have a little more or less: see `takeCount`. */
+  let rounded: PixelSize = [0, 0];
+  let counter: PixelCounter | undefined;
   let warned = false;
+
+  /** Give the canvas its pixels. A write takes the picture away, so the same number is not written again. */
+  const write = ([width, height]: PixelSize): void => {
+    if (canvas === undefined || (canvas.width === width && canvas.height === height)) return;
+    canvas.width = width;
+    canvas.height = height;
+    gpu?.setSize(width, height, false);
+  };
+
+  /** Give the canvas the count of the browser, or the size of gwen when the box is not the one of the game. */
+  const takeCount = (): void => {
+    const counted = counter?.take();
+    // It is 0 when the page hides the canvas.
+    if (size === undefined || counted === undefined || counted[0] === 0 || counted[1] === 0) return;
+    write(isBoxOf(counted, rounded, size[2]) ? counted : rounded);
+  };
 
   const applySize = (): void => {
     if (canvas === undefined || gpu === undefined || size === undefined) return;
     const [width, height, dpr] = size;
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    gpu.setSize(canvas.width, canvas.height, false);
+    counter?.forget();
+    rounded = [Math.round(width * dpr), Math.round(height * dpr)];
+    write(rounded);
     canvas.style.width = sideOf(width);
     canvas.style.height = sideOf(height);
   };
@@ -92,6 +113,7 @@ export function createThreeService(
         );
       }
       canvas = element;
+      counter = countPixels(element);
       gpu.setPixelRatio(1);
       gpu.setScissorTest(true);
       gpu.setClearColor(options.clearColor ?? 0x000000);
@@ -102,6 +124,8 @@ export function createThreeService(
       bindings.showAll();
       disposeSceneResources(scene, (item) => disposedAt.get(item) === draws);
       bindings.clear();
+      counter?.end();
+      counter = undefined;
       gpu?.dispose();
       gpu?.forceContextLoss();
       canvas.remove();
@@ -131,6 +155,7 @@ export function createThreeService(
     },
     renderViews(views: readonly RenderView[]) {
       if (canvas === undefined || gpu === undefined) return;
+      takeCount();
       // Before the write, which takes an object that waits for its pose out of the scene.
       const drawable = scene.children.length > 0;
       bindings.write();
@@ -151,12 +176,12 @@ export function createThreeService(
         camera.projectionMatrix.fromArray(view.projectionMatrix);
         camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
         const { x, y, width, height } = view.pixelRect;
-        const left = Math.round(x);
-        const w = Math.round(width);
-        const h = Math.round(height);
-        const bottom = canvas.height - Math.round(y) - h;
-        gpu.setViewport(left, bottom, w, h);
-        gpu.setScissor(left, bottom, w, h);
+        // gwen gives whole pixels. The canvas can have one more or less than the game.
+        const w = endOf(x + width, rounded[0], canvas.width) - x;
+        const end = endOf(y + height, rounded[1], canvas.height);
+        const bottom = canvas.height - end;
+        gpu.setViewport(x, bottom, w, end - y);
+        gpu.setScissor(x, bottom, w, end - y);
         gpu.render(scene, camera);
         draws += 1;
       }
