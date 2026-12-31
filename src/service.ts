@@ -1,3 +1,5 @@
+import { createCanvasBox } from "@gwenjs/renderer-core";
+import type { CanvasBox } from "@gwenjs/renderer-core";
 import { GwenError, RENDERER_CONTRACT_VERSION } from "@gwenjs/schema";
 import type { IGwenLogger, LayerDef, RenderView } from "@gwenjs/schema";
 import { Camera, Scene, WebGLRenderer } from "three";
@@ -6,23 +8,7 @@ import type { PoseReaders } from "./bindings.js";
 import { createResourceCounts, disposeSceneResources } from "./dispose.js";
 import type { Disposable } from "./dispose.js";
 import { GwenRendererThreeError, RendererThreeErrorCodes } from "./errors.js";
-import { countPixels, endOf, isBoxOf } from "./pixels.js";
-import type { PixelCounter, PixelSize } from "./pixels.js";
 import type { RendererLike, ThreeRendererOptions, ThreeRendererService } from "./types.js";
-
-/** Any number above the pixels of a screen: it takes 1px past every size. */
-const FAR = 1_000_000;
-
-/**
- * A side of the canvas in the page: `100%` of the root of the game, or `size`, the one that gwen gives,
- * where `100%` is 0, as in a `body` that writes no height.
- *
- * `1px - 100%` tells the two apart. With a root of 1px or more it is 0 or less, so `max` keeps `100%`.
- * With a root of 0 it is 1px, and `FAR` times 1px is more than `size`, so `min` keeps `size`.
- *
- * It is CSS, not a measure in `resize`: a root can take a size after the last `resize` of gwen.
- */
-const sideOf = (size: number): string => `max(100%, min(${size}px, (1px - 100%) * ${FAR}))`;
 
 function createCamera(): Camera {
   const camera = new Camera();
@@ -54,36 +40,8 @@ export function createThreeService(
   let canvas: HTMLCanvasElement | undefined;
   let gpu: RendererLike | undefined;
   let size: readonly [number, number, number] | undefined;
-  /** `size` in pixels of the screen. The canvas can have a little more or less: see `takeCount`. */
-  let rounded: PixelSize = [0, 0];
-  let counter: PixelCounter | undefined;
+  let box: CanvasBox | undefined;
   let warned = false;
-
-  /** Give the canvas its pixels. A write takes the picture away, so the same number is not written again. */
-  const write = ([width, height]: PixelSize): void => {
-    if (canvas === undefined || (canvas.width === width && canvas.height === height)) return;
-    canvas.width = width;
-    canvas.height = height;
-    gpu?.setSize(width, height, false);
-  };
-
-  /** Give the canvas the count of the browser, or the size of gwen when the box is not the one of the game. */
-  const takeCount = (): void => {
-    const counted = counter?.take();
-    // It is 0 when the page hides the canvas.
-    if (size === undefined || counted === undefined || counted[0] === 0 || counted[1] === 0) return;
-    write(isBoxOf(counted, rounded, size[2]) ? counted : rounded);
-  };
-
-  const applySize = (): void => {
-    if (canvas === undefined || gpu === undefined || size === undefined) return;
-    const [width, height, dpr] = size;
-    counter?.forget();
-    rounded = [Math.round(width * dpr), Math.round(height * dpr)];
-    write(rounded);
-    canvas.style.width = sideOf(width);
-    canvas.style.height = sideOf(height);
-  };
 
   return {
     name: "renderer:three",
@@ -113,19 +71,19 @@ export function createThreeService(
         );
       }
       canvas = element;
-      counter = countPixels(element);
       gpu.setPixelRatio(1);
       gpu.setScissorTest(true);
       gpu.setClearColor(options.clearColor ?? 0x000000);
-      applySize();
+      box = createCanvasBox(element, (width, height) => gpu?.setSize(width, height, false));
+      if (size !== undefined) box.resize(...size);
     },
     unmount() {
       if (canvas === undefined) return;
       bindings.showAll();
       disposeSceneResources(scene, (item) => disposedAt.get(item) === draws);
       bindings.clear();
-      counter?.end();
-      counter = undefined;
+      box?.stop();
+      box = undefined;
       gpu?.dispose();
       gpu?.forceContextLoss();
       canvas.remove();
@@ -136,7 +94,7 @@ export function createThreeService(
     },
     resize(width, height, dpr) {
       size = [width, height, dpr];
-      applySize();
+      box?.resize(width, height, dpr);
     },
     getLayerElement(name) {
       if (!Object.hasOwn(layers, name)) {
@@ -154,8 +112,8 @@ export function createThreeService(
       return canvas;
     },
     renderViews(views: readonly RenderView[]) {
-      if (canvas === undefined || gpu === undefined) return;
-      takeCount();
+      if (canvas === undefined || gpu === undefined || box === undefined) return;
+      box.beginPicture();
       // Before the write, which takes an object that waits for its pose out of the scene.
       const drawable = scene.children.length > 0;
       bindings.write();
@@ -176,9 +134,9 @@ export function createThreeService(
         camera.projectionMatrix.fromArray(view.projectionMatrix);
         camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
         const { x, y, width, height } = view.pixelRect;
-        // gwen gives whole pixels. The canvas can have one more or less than the game.
-        const w = endOf(x + width, rounded[0], canvas.width) - x;
-        const end = endOf(y + height, rounded[1], canvas.height);
+        // gwen gives whole pixels. The canvas can have one or two more or less than the game.
+        const w = box.endX(x + width) - x;
+        const end = box.endY(y + height);
         const bottom = canvas.height - end;
         gpu.setViewport(x, bottom, w, end - y);
         gpu.setScissor(x, bottom, w, end - y);
