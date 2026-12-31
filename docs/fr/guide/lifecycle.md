@@ -8,9 +8,8 @@ Le plugin crée son propre canvas et le retire. Au démarrage du moteur, l'hôte
 
 Chaque côté du canvas fait `100%` de la racine. Là où cela donne 0, le canvas prend la taille que gwen donne : c'est la hauteur d'un `body` qui n'en écrit pas. Une page sans CSS montre donc le jeu. Le renderer écrit de nouveau ces deux côtés chaque fois que gwen donne une taille : donnez votre taille à la racine, pas au canvas. Là où un côté fait `100%` de 0, cette taille l'emporte aussi sur un `min-height` ou un `min-width` plus petit que votre page met sur `canvas`.
 
-Trois pages ont besoin d'une ligne de CSS :
+Deux pages ont besoin d'une ligne de CSS :
 
-- **Aucun CSS.** Le navigateur donne une marge à `body`, donc la page peut avoir une barre de défilement. Quand cette barre prend une partie de la largeur, l'image est un peu écrasée et floue. Ajoutez `body { margin: 0 }`.
 - **Un texte ou un padding dans un `body` sans hauteur.** Le canvas a la hauteur du texte et du padding, donc l'image est écrasée. Donnez une hauteur à `body` avec `html, body { height: 100%; margin: 0 }`, ou mettez le jeu dans un élément à lui, avec une taille.
 - **Un élément qui se replie à une hauteur de 0.** Un jeu à taille fixe, donnée par un `screenSizeProvider`, en sort. Ajoutez `overflow: hidden` à l'élément.
 
