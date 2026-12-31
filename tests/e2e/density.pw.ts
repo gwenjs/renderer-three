@@ -9,7 +9,7 @@ import path from "node:path";
 import { chromium, expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { add, call } from "../support/board.js";
-import { frames } from "../support/screen.js";
+import { frames, scrollBar } from "../support/screen.js";
 
 declare global {
   interface Window {
@@ -307,6 +307,34 @@ for (const density of [...DENSITIES, 3]) {
     });
   });
 }
+
+test("at density 1, a page with no CSS at all has no scroll bar, and the canvas is sharp with the size that gwen gives", async () => {
+  await onScreen(1, async (page) => {
+    await openWith(page, "");
+    expect(await scrollBar(page), "a scroll bar takes a part of a box").toBeGreaterThan(0);
+    await call(page, "chessboard");
+    for (const [width, height] of [
+      [403, 303],
+      [404, 302],
+      [1001, 701],
+    ] as const) {
+      await resizeWindow(page, width, height);
+      const seen = await page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => ({
+        // Without the 8 pixels of margin that the browser puts on each side of `body`.
+        room: [innerWidth - 16, innerHeight - 16],
+        box: [canvas.offsetWidth, canvas.offsetHeight],
+        own: [canvas.width, canvas.height],
+        bars: [
+          innerWidth - document.documentElement.clientWidth,
+          innerHeight - document.documentElement.clientHeight,
+        ],
+      }));
+      const size = [width - 16, height - 16];
+      expect(seen).toEqual({ room: size, box: size, own: size, bars: [0, 0] });
+      expect(await count(page, "blurred"), `${width} by ${height}`).toBe(0);
+    }
+  });
+});
 
 for (const density of [1, 1.25, 1.5]) {
   test(`at density ${density}, an actor that moves from the start is seen where gwen puts it, also while the page moves the game`, async () => {
