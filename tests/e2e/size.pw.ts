@@ -77,6 +77,18 @@ for (const [name, css, seen] of [
   });
 }
 
+for (const [name, css, before] of [
+  ["a text", "body { margin: 0 }", '<div style="height: 18px">hello</div>'],
+  ["a padding", "body { margin: 0; padding: 16px }", ""],
+] as const) {
+  test(`a \`body\` with ${name} and no height: the canvas has the height that gwen gives`, async ({
+    page,
+  }) => {
+    await openWith(page, GARAGE, css, before);
+    expect(await box(page)).toEqual([0, 0, 1280, 720]);
+  });
+}
+
 test("a `body` with no height: the size of gwen wins over a smaller `min-height` that the page puts on `canvas`", async ({
   page,
 }) => {
@@ -117,18 +129,6 @@ for (const [name, css, before, seen] of [
     [40, 40, 1200, 640],
   ],
   ["a `min-height`", "body { margin: 0; min-height: 100vh }", "", [0, 0, 1280, 720]],
-  [
-    "a `body` whose height is the one of a text: squashed, as the docs say",
-    "body { margin: 0 }",
-    '<div style="height: 18px">hello</div>',
-    [0, 0, 1280, 18],
-  ],
-  [
-    "a `body` whose height is the one of its padding: squashed, as the docs say",
-    "body { margin: 0; padding: 16px }",
-    "",
-    [0, 0, 1280, 32],
-  ],
 ] as const) {
   test(`the box does not change: ${name}`, async ({ page }) => {
     await openWith(page, GARAGE, css, before);

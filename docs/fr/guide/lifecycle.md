@@ -6,14 +6,11 @@ Le plugin crée son propre canvas et le retire. Au démarrage du moteur, l'hôte
 
 ### La taille dans la page
 
-Chaque côté du canvas fait `100%` de la racine. Là où cela donne 0, le canvas prend la taille que gwen donne : c'est la hauteur d'un `body` qui n'en écrit pas. Une page sans CSS montre donc le jeu. Le renderer écrit de nouveau ces deux côtés chaque fois que gwen donne une taille : donnez votre taille à la racine, pas au canvas. Là où un côté fait `100%` de 0, cette taille l'emporte aussi sur un `min-height` ou un `min-width` plus petit que votre page met sur `canvas`.
+Chaque côté du canvas fait `100%` de la racine. Là où cela donne 0, le canvas prend la taille que gwen donne. Dans un `body` qui n'écrit pas de hauteur, il prend la hauteur que gwen donne, même si ce `body` contient un texte ou s'il a un padding. Une page sans CSS montre donc le jeu. Le renderer écrit de nouveau ces deux côtés chaque fois que gwen donne une taille : donnez votre taille à la racine, pas au canvas. Là où un côté fait `100%` de 0, cette taille l'emporte aussi sur un `min-height` ou un `min-width` plus petit que votre page met sur `canvas`.
 
-Deux pages ont besoin d'une ligne de CSS :
+Une page a besoin d'une ligne de CSS : celle dont un élément se replie à une hauteur de 0. Un jeu à taille fixe, donnée par un `screenSizeProvider`, en sort. Ajoutez `overflow: hidden` à l'élément.
 
-- **Un texte ou un padding dans un `body` sans hauteur.** Le canvas a la hauteur du texte et du padding, donc l'image est écrasée. Donnez une hauteur à `body` avec `html, body { height: 100%; margin: 0 }`, ou mettez le jeu dans un élément à lui, avec une taille.
-- **Un élément qui se replie à une hauteur de 0.** Un jeu à taille fixe, donnée par un `screenSizeProvider`, en sort. Ajoutez `overflow: hidden` à l'élément.
-
-C'est mesuré dans Chromium. Dans Firefox et dans WebKit, seule la règle CSS du canvas a été mesurée, sur une page sans jeu : elle donne les mêmes tailles.
+C'est mesuré dans Chromium. Dans Firefox et dans WebKit, seule la règle CSS du canvas a été mesurée, sur une page sans jeu : elle donne les mêmes tailles. La hauteur dans un `body` qui contient un texte ou qui a un padding ne vient pas de cette règle : elle n'est mesurée que dans Chromium.
 
 ### Les pixels du canvas
 

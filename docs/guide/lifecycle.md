@@ -6,14 +6,11 @@ The plugin creates its own canvas and removes it. When the engine starts, the re
 
 ### The size in the page
 
-Each side of the canvas is `100%` of the root. Where that is 0, the canvas takes the size that gwen gives: this is the height of a `body` that writes none. So a page with no CSS shows the game. The renderer writes these two sides again each time gwen gives a size: give your size to the root, not to the canvas. Where a side is `100%` of 0, that size also wins over a smaller `min-height` or `min-width` of your page on `canvas`.
+Each side of the canvas is `100%` of the root. Where that is 0, the canvas takes the size that gwen gives. In a `body` that writes no height, it takes the height that gwen gives, even when this `body` holds a text or has a padding. So a page with no CSS shows the game. The renderer writes these two sides again each time gwen gives a size: give your size to the root, not to the canvas. Where a side is `100%` of 0, that size also wins over a smaller `min-height` or `min-width` of your page on `canvas`.
 
-Two pages need a line of CSS:
+One page needs a line of CSS: the one with an element that closes to a height of 0. A game with its own size, from a `screenSizeProvider`, goes out of it. Add `overflow: hidden` to the element.
 
-- **A text or a padding in a `body` with no height.** The canvas has the height of the text and of the padding, so the picture is squashed. Give a height to `body` with `html, body { height: 100%; margin: 0 }`, or put the game in an element of its own, with a size.
-- **An element that closes to a height of 0.** A game with its own size, from a `screenSizeProvider`, goes out of it. Add `overflow: hidden` to the element.
-
-This is measured in Chromium. In Firefox and in WebKit, only the CSS rule of the canvas was measured, on a page with no game: it gives the same sizes.
+This is measured in Chromium. In Firefox and in WebKit, only the CSS rule of the canvas was measured, on a page with no game: it gives the same sizes. The height in a `body` that holds a text or has a padding does not come from that rule, so it is measured in Chromium only.
 
 ### The pixels of the canvas
 

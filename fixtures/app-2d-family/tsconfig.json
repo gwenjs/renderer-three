@@ -9,6 +9,6 @@
       "@gwenjs/renderer-three/three": ["../../src/three.ts"]
     }
   },
-  "include": ["gwen.config.ts", "src", "../../tests/family"],
+  "include": ["gwen.config.ts", "src", "../app-body", "../../tests/family"],
   "exclude": []
 }
