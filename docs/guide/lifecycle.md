@@ -10,7 +10,7 @@ Each side of the canvas is `100%` of the root. Where that is 0, the canvas takes
 
 One page needs a line of CSS: the one with an element that closes to a height of 0. A game with its own size, from a `screenSizeProvider`, goes out of it. Add `overflow: hidden` to the element.
 
-This is measured in Chromium. In Firefox and in WebKit, only the CSS rule of the canvas was measured, on a page with no game: it gives the same sizes.
+This is measured in Chromium. In Firefox and in WebKit, only the CSS rule of the canvas was measured, on a page with no game: it gives the same sizes. The height in a `body` that holds a text or has a padding does not come from that rule, so it is measured in Chromium only.
 
 ### The pixels of the canvas
 

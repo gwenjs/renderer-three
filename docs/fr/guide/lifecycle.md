@@ -10,7 +10,7 @@ Chaque côté du canvas fait `100%` de la racine. Là où cela donne 0, le canva
 
 Une page a besoin d'une ligne de CSS : celle dont un élément se replie à une hauteur de 0. Un jeu à taille fixe, donnée par un `screenSizeProvider`, en sort. Ajoutez `overflow: hidden` à l'élément.
 
-C'est mesuré dans Chromium. Dans Firefox et dans WebKit, seule la règle CSS du canvas a été mesurée, sur une page sans jeu : elle donne les mêmes tailles.
+C'est mesuré dans Chromium. Dans Firefox et dans WebKit, seule la règle CSS du canvas a été mesurée, sur une page sans jeu : elle donne les mêmes tailles. La hauteur dans un `body` qui contient un texte ou qui a un padding ne vient pas de cette règle : elle n'est mesurée que dans Chromium.
 
 ### Les pixels du canvas
 
