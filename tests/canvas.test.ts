@@ -216,9 +216,8 @@ describe("the pixels that the browser counts", () => {
     await session.handle.advance(1, 1 / 60);
     const service = engine.inject("renderer:three");
     service.renderViews([], 1);
-    expect(counting.size).toBe(1);
-    count(482, 377);
-    service.renderViews([], 1);
+    // The first picture after a size of gwen asks the browser to count.
+    expect(counting.size).toBe(0);
     const canvas = session.container.querySelector("canvas");
     // The size of a canvas that nobody has written.
     expect([canvas?.width, canvas?.height]).toEqual([300, 150]);
