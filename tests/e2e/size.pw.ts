@@ -3,7 +3,7 @@ import path from "node:path";
 import { chromium, expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { BACK, add, call } from "../support/board.js";
-import { colours, frames } from "../support/screen.js";
+import { colours, frames, scrollBar } from "../support/screen.js";
 
 const GARAGE = "http://127.0.0.1:4180/";
 const BOARD = "http://127.0.0.1:4183/";
@@ -61,7 +61,7 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => expect(problems).toEqual([]));
 
 for (const [name, css, seen] of [
-  ["no CSS at all", "", [8, 8, 1264, 720]],
+  ["no CSS at all", "", [8, 8, 1264, 704]],
   ["a `body` with no height", "body { margin: 0 }", [0, 0, 1280, 720]],
 ] as const) {
   test(`${name}: the game is seen, with the height that gwen gives`, async ({ page }) => {
@@ -239,6 +239,7 @@ async function onScreen(density: number, play: (page: Page) => Promise<void>): P
 test("at a density of 1.25, an element that changes its size gets no scroll bar", async () => {
   await onScreen(1.25, async (page) => {
     await openEmbedded(page, "#game { overflow: auto }");
+    expect(await scrollBar(page), "a scroll bar takes a part of a box").toBeGreaterThan(0);
     for (const [width, height] of [
       [200.6, 150.6],
       [260, 190],
