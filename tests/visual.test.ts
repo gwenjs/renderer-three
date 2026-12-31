@@ -1,6 +1,17 @@
 // @vitest-environment happy-dom
 /** Where the looks can be called, and what they refuse (#28). `tests/e2e` reads the drawing. */
-import { defineActor, useActor } from "#gwen/actor";
+import {
+  defineActor,
+  defineActorPool,
+  definePrefab,
+  onEnable,
+  onReset,
+  useActor,
+  useActorPool,
+} from "#gwen/actor";
+import { defineComponent, Types } from "#gwen/core";
+import { defineScene } from "#gwen/scene";
+import { hotReplaceActor } from "@gwenjs/core/testing";
 import { getCurrentScope } from "@gwenjs/kit";
 import type { IGwenScope, RenderView } from "@gwenjs/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +19,7 @@ import { Mesh } from "../src/three.js";
 import type { Scene } from "../src/three.js";
 import { preloadImage, useBox, useImage } from "../src/visual.js";
 import type { AssetRef, BoxLook, HexColor } from "../src/visual.js";
-import { closeSessions, openSession } from "./support/host.js";
+import { closeSessions, navigate, openSession, startOn } from "./support/host.js";
 
 afterEach(closeSessions);
 
@@ -166,6 +177,107 @@ describe("useBox", () => {
     engine.run(() => scope?.resume());
     expect(corners(scene)).toEqual(drawn);
   });
+
+  const DRAWN = [-1, -2, 1, -2, -1, 2, 1, 2];
+  const HIDDEN = [0, 0, 0, 0, 0, 0, 0, 0];
+
+  /** An actor with a box, in a pool of one. `setUp` runs in its factory. */
+  async function openPool(setUp: (pause: () => void) => void = () => {}) {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    let scope: IGwenScope | null = null;
+    const Shy = defineActor("VisualShy", () => {
+      scope = getCurrentScope();
+      setUp(() => scope?.pause());
+      useBox({ w: 2, h: 4, color: "#fff" });
+    });
+    const Pool = defineActorPool(Shy, { size: 1 });
+    await engine.use(Shy.plugin);
+    await engine.use(Pool.plugin);
+    const pool = engine.run(() => useActorPool(Pool));
+    const { scene } = engine.inject("renderer:three");
+    const seen = async () => {
+      await session.handle.advance(1, 1 / 60);
+      return corners(scene);
+    };
+    return { pool, seen, resume: () => engine.run(() => scope?.resume()) };
+  }
+
+  it.each([
+    ["onReset", onReset],
+    ["onEnable", onEnable],
+  ])(
+    "an actor that pauses itself in %s when its pool gives it again is not drawn until it goes on",
+    async (_name, hook) => {
+      const { pool, seen, resume } = await openPool((pause) => hook(pause));
+      const id = pool.acquire();
+      expect(await seen(), "its first life").toEqual(DRAWN);
+      pool.release(id);
+      expect(await seen(), "in its pool").toEqual(HIDDEN);
+      pool.acquire();
+      expect(await seen(), "paused").toEqual(HIDDEN);
+      resume();
+      expect(await seen(), "it goes on").toEqual(DRAWN);
+    },
+  );
+
+  it("an actor that the game resumes in its pool is not drawn until the pool gives it", async () => {
+    const { pool, seen, resume } = await openPool();
+    pool.release(pool.acquire());
+    expect(await seen(), "in its pool").toEqual(HIDDEN);
+    resume();
+    expect(await seen(), "resumed in its pool").toEqual(HIDDEN);
+    pool.acquire();
+    expect(await seen(), "taken again").toEqual(DRAWN);
+  });
+
+  // In production there is no hot reload.
+  it.skipIf(!__GWEN_DEV__)(
+    "an actor that waits in its pool under a modal is not drawn after a hot reload",
+    async () => {
+      const session = await openSession(true, 60, true);
+      const { engine } = session.handle;
+      await engine.use(session.plugin());
+      // An actor with no component never reads as waiting in its pool.
+      const Life = defineComponent({ name: "VisualLife", schema: { left: Types.f32 } });
+      const make = () =>
+        defineActor("VisualPooled", definePrefab([{ def: Life, defaults: { left: 1 } }]), () => {
+          useBox({ w: 2, h: 4, color: "#fff" });
+        });
+      const Pooled = make();
+      const Pool = defineActorPool(Pooled, { size: 1 });
+      await engine.use(Pooled.plugin);
+      await engine.use(Pool.plugin);
+      // The scene owns the actors that it takes: they are covered with it.
+      let level: IGwenScope | null = null;
+      const Level = defineScene("Level", () => {
+        level = getCurrentScope();
+      });
+      await startOn(
+        session,
+        Level,
+        defineScene("Pause", () => {}, { overlay: "modal" }),
+      );
+      const pool = engine.run(() => useActorPool(Pool));
+      const take = () => engine.run(() => level?.run(() => pool.acquire()));
+      const { scene } = engine.inject("renderer:three");
+      const id = take();
+      if (id === undefined) throw new Error("the scene has no scope");
+      expect(corners(scene), "taken").toEqual(DRAWN);
+      await navigate(session, (scenes) => scenes.push("Pause"));
+      pool.release(id);
+      await session.handle.advance(1, 1 / 60);
+      expect(corners(scene), "given back").toEqual(HIDDEN);
+      await hotReplaceActor(Pooled, make());
+      await session.handle.advance(1, 1 / 60);
+      expect(corners(scene), "after the hot reload").toEqual(HIDDEN);
+      await navigate(session, (scenes) => scenes.back());
+      expect(corners(scene), "the modal is closed").toEqual(HIDDEN);
+      take();
+      expect(corners(scene), "taken again").toEqual(DRAWN);
+    },
+  );
 
   it("a box keeps the look it was given when the game changes that object", async () => {
     const session = await openSession();
