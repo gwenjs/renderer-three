@@ -3,11 +3,15 @@
  *
  * @module
  */
-import { onDisable, onEnable, useEntityId } from "#gwen/actor";
+import { useEntityId } from "#gwen/actor";
 import { onCleanup, useEngine } from "#gwen/core";
 import { useService } from "#gwen/system";
-import { getCurrentScope } from "@gwenjs/kit";
-import { checkHexColor, pictureOf, RendererErrorCodes } from "@gwenjs/renderer-core";
+import {
+  checkHexColor,
+  pictureOf,
+  RendererErrorCodes,
+  useOwnerVisibility,
+} from "@gwenjs/renderer-core";
 import type { Picture } from "@gwenjs/renderer-core";
 import type { HexColor, ImageLook, VisualEntry, VisualStyle } from "@gwenjs/schema";
 import "./augment.js";
@@ -70,11 +74,10 @@ function useLook<L extends VisualStyle>(
     useService("viewportManager"),
     useService("screenService"),
   );
-  const scope = getCurrentScope();
   let now = copy(look);
   let ended = false;
-  /** Paused, as in its pool. The state of the scope does not say it while a modal covers the scene. */
-  let parked = scope?.state === "dormant";
+  /** Its actor is on the screen: not in its pool, not paused, and its scene does not sleep. */
+  let present = false;
   const quad: Quad = {
     entity,
     ref: looks.poses.track(entity),
@@ -90,7 +93,7 @@ function useLook<L extends VisualStyle>(
     const painted = paint(now, service, write);
     quad.paint = painted ?? NOTHING;
     const [w, h] = quad.paint.size;
-    quad.shown = painted !== undefined && visible && !parked && scope?.state !== "asleep";
+    quad.shown = painted !== undefined && visible && present;
     quad.sides = [-x * w, -y * h, (1 - x) * w, (1 - y) * h];
     looks.change(quad, order);
   };
@@ -101,16 +104,9 @@ function useLook<L extends VisualStyle>(
     looks.drop(quad);
     looks.poses.release(quad.ref);
   });
-  write();
-  const park = (value: boolean): void => {
-    parked = value;
+  useOwnerVisibility(name, (shown) => {
+    present = shown;
     write();
-  };
-  onDisable(() => park(true));
-  onEnable(() => park(false));
-  scope?.onStateChange((state) => {
-    if (state === "active" || state === "dormant") park(state === "dormant");
-    else write();
   });
   return (change) => {
     if (ended) return;

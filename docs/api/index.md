@@ -130,7 +130,7 @@ export const Crate = defineActor("Crate", () => {
 });
 ```
 
-A box or a picture follows the actor: place, rotation and scale. With no transform it stands at (0, 0). `order` is any number, 0 by default: higher is in front, and for equal orders the look made last is in front. A look is not drawn while the scene of its actor sleeps, nor while its actor waits in its pool.
+A box or a picture follows the actor: place, rotation and scale. With no transform it stands at (0, 0). `order` is any number, 0 by default: higher is in front, and for equal orders the look made last is in front. A look is not drawn while the scene of its actor sleeps, while its actor waits in its pool, nor while the game pauses its actor. A modal scene alone does not hide it. A look made in the `enter` of a `useStates()` state does not see a pause of the actor: it stays drawn.
 
 - `round: true` draws the ellipse of the box.
 - A viewport with no active camera is drawn as from a camera at (0, 0) and zoom 1.
