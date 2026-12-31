@@ -8,9 +8,10 @@ import {
   onReset,
   useActor,
   useActorPool,
+  useStates,
 } from "#gwen/actor";
 import { defineComponent, Types } from "#gwen/core";
-import { defineScene } from "#gwen/scene";
+import { defineScene, onEnter } from "#gwen/scene";
 import { hotReplaceActor } from "@gwenjs/core/testing";
 import { getCurrentScope } from "@gwenjs/kit";
 import type { IGwenScope, RenderView } from "@gwenjs/schema";
@@ -230,6 +231,41 @@ describe("useBox", () => {
     expect(await seen(), "resumed in its pool").toEqual(HIDDEN);
     pool.acquire();
     expect(await seen(), "taken again").toEqual(DRAWN);
+  });
+
+  it("a box that an actor makes while its kept scene wakes is drawn", async () => {
+    const session = await openSession(true, 60, true);
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    // An actor with no component never reads as asleep with its scene.
+    const Life = defineComponent({ name: "VisualGreeting", schema: { left: Types.f32 } });
+    const body = definePrefab([{ def: Life, defaults: { left: 1 } }]);
+    const Greeter = defineActor("VisualGreeter", body, () => {
+      const greet = { enter: () => void useBox({ w: 2, h: 4, color: "#fff" }) };
+      const mood = useStates("idle", { idle: {}, greet });
+      getCurrentScope()?.onStateChange((_now, before) => {
+        if (before === "asleep") mood.go("greet");
+      });
+    });
+    const Level = defineScene(
+      "Level",
+      () => {
+        const greeters = useActor(Greeter);
+        onEnter((_params, info) => {
+          // It runs again at the wake.
+          if (info?.fresh !== false) greeters.spawn();
+        });
+      },
+      { keepAlive: true },
+    );
+    await startOn(
+      session,
+      Level,
+      defineScene("Menu", () => {}),
+    );
+    await navigate(session, (scenes) => scenes.push("Menu"));
+    await navigate(session, (scenes) => scenes.back());
+    expect(corners(engine.inject("renderer:three").scene)).toEqual(DRAWN);
   });
 
   // In production there is no hot reload.
