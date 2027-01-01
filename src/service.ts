@@ -2,20 +2,15 @@ import { createCanvasBox } from "@gwenjs/renderer-core";
 import type { CanvasBox } from "@gwenjs/renderer-core";
 import { GwenError, RENDERER_CONTRACT_VERSION } from "@gwenjs/schema";
 import type { IGwenLogger, LayerDef, RenderView } from "@gwenjs/schema";
-import { Camera, Scene, WebGLRenderer } from "three";
+import { Scene, WebGLRenderer } from "three";
+import type { Camera } from "three";
 import { createBindings } from "./bindings.js";
 import type { PoseReaders } from "./bindings.js";
 import { createResourceCounts, disposeSceneResources } from "./dispose.js";
 import type { Disposable } from "./dispose.js";
 import { GwenRendererThreeError, RendererThreeErrorCodes } from "./errors.js";
 import type { RendererLike, ThreeRendererOptions, ThreeRendererService } from "./types.js";
-
-function createCamera(): Camera {
-  const camera = new Camera();
-  camera.matrixAutoUpdate = false;
-  camera.matrixWorldAutoUpdate = false;
-  return camera;
-}
+import { ViewCamera } from "./view-camera.js";
 
 /** Build the surface service of one engine. All state lives in this closure. */
 export function createThreeService(
@@ -133,7 +128,7 @@ export function createThreeService(
         return;
       }
       for (const [index, view] of views.entries()) {
-        const camera = cameras[index] ?? createCamera();
+        const camera = cameras[index] ?? new ViewCamera();
         cameras[index] = camera;
         camera.matrixWorldInverse.fromArray(view.viewMatrix);
         camera.matrixWorld.copy(camera.matrixWorldInverse).invert();

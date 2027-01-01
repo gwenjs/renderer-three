@@ -147,7 +147,7 @@ A box or a picture follows the actor: place, rotation and scale. With no transfo
 - With a side of zero or less, for the box, the part or a copy, nothing is drawn.
 - `flipX` and `flipY` mirror the whole box, copies included, and do not move it.
 - `tint` multiplies the values of the file, as CSS does. `undefined` takes it off.
-- A part never takes the colour of the part beside it in the file. The filter is linear; `pixelated: true` keeps hard pixels, for the life of the look. With a flat camera each pixel of the screen shows the right pixel of the file. With a perspective, a few pixels of a large picture can show the next one.
+- A part never takes the colour of the part beside it in the file. The filter is linear; `pixelated: true` keeps hard pixels, for the life of the look. With a flat camera that does not turn, each column and each row of the screen shows one column and one row of the file. With a perspective, a few pixels of a large picture can show the next one.
 - Nothing is drawn before the file is there, nor after `set({ image })` to a file that is not there yet. When it comes, the picture has the look of that moment.
 - A file that does not load draws nothing and comes on `engine.errors` with `RENDERER:IMAGE_LOAD_FAILED`, once for each load, whatever the number of actors. The look stays empty until you give it another file. An actor made later loads the file again: if it fails again, the error comes again.
 - A file of another origin needs `Access-Control-Allow-Origin` from its server.

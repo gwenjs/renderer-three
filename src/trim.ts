@@ -51,7 +51,7 @@ export function trim(place: BufferAttribute, spot: BufferAttribute, v: number): 
   const [bx, by] = [place.getX(v + 2) - x, place.getY(v + 2) - y];
   const area = ax * by - ay * bx;
   // The part that is seen: from (0, 0), the first corner, to (1, 1).
-  let [s0, t0, s1, t1] = [1, 1, 0, 0];
+  let [s0, t0, s1, t1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (let corner = 0; corner < 8; corner += 2) {
     const [px, py] = [(sight[corner] ?? 0) - x, (sight[corner + 1] ?? 0) - y];
     const s = (px * by - py * bx) / area;
@@ -61,8 +61,8 @@ export function trim(place: BufferAttribute, spot: BufferAttribute, v: number): 
     t0 = Math.min(t0, t);
     t1 = Math.max(t1, t);
   }
-  // Out of the view. Or from its edge, where no number is right.
-  if (!(s0 < s1 && t0 < t1)) return false;
+  // Out of the view. Or a view from the edge, where no number is right.
+  if (!(s0 < 1 && t0 < 1 && s1 > 0 && t1 > 0)) return false;
   if (s0 <= 0 && t0 <= 0 && s1 >= 1 && t1 >= 1) return false;
   [s0, t0, s1, t1] = [Math.max(s0, 0), Math.max(t0, 0), Math.min(s1, 1), Math.min(t1, 1)];
   const [x0, y0] = [spot.getX(v), spot.getY(v)];
