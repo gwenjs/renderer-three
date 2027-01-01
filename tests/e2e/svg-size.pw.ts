@@ -23,6 +23,10 @@ const pixel = (x: number, y: number): Pixel => {
   const [r, g, b] = COLOURS[y < 10 ? (x < 20 ? "R" : "G") : x < 20 ? "B" : "Y"];
   return [r, g, b, 255];
 };
+/** A word, black on white, in a file that names its encoding. */
+const word = (letters: string, encoding: string): string =>
+  `<?xml version="1.0" encoding="${encoding}"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 40">` +
+  `<rect width="64" height="40" fill="#fff"/><text x="4" y="32" font-size="32" font-family="sans-serif">${letters}</text></svg>`;
 const FILES: Record<string, string | Buffer> = {
   "square.svg": svg('viewBox="0 0 32 32"'),
   "high.svg": svg('viewBox="0 0 20 40"'),
@@ -31,6 +35,9 @@ const FILES: Record<string, string | Buffer> = {
   "bare.svg": svg(""),
   "zero.svg": svg('width="0" height="20" viewBox="0 0 40 20"'),
   "sized.svg": svg('width="40" height="20" viewBox="0 0 40 20"'),
+  "latin.svg": Buffer.from(word("été", "ISO-8859-1"), "latin1"),
+  "utf.svg": word("été", "UTF-8"),
+  "no-accent.svg": word("ete", "UTF-8"),
   "sheet.png": png(40, 20, pixel),
 };
 const art = (name: string) => ({ kind: "image", key: name, url: `/art/${name}` }) as const;
@@ -204,6 +211,37 @@ test("an SVG with no size of another origin is drawn whole when its server allow
   await start(page);
   const image = { ...SQUARE, url: "http://cdn.test/art/square.svg" };
   await expectDrawn(page, looksWith({ image }));
+});
+
+test("an SVG with no size, in ISO-8859-1, is drawn as the same file in UTF-8, or refused by Chromium", async ({
+  page,
+  browserName,
+}) => {
+  await start(page);
+  const points = Array.from(
+    { length: 64 * 40 },
+    (_, i) => [(i % 64) - 32, Math.floor(i / 64) - 20] as const,
+  );
+  const draw = async (name: string): Promise<string[]> => {
+    expect(await call(page, "preload", `/art/${name}`), name).toBeUndefined();
+    const id = await add(page, { images: [{ image: art(name) }] });
+    expect(await extent(page, BACK), name).toEqual([-32, -20, 64, 40]);
+    const drawn = await colours(page, points);
+    await call(page, "remove", id);
+    return drawn;
+  };
+  const wanted = await draw("utf.svg");
+  /** How many pixels of a file are not those of the file in UTF-8. */
+  const others = async (name: string) =>
+    (await draw(name)).filter((colour, i) => colour !== wanted[i]).length;
+  // The accents are on the screen: without them, the picture is another one.
+  expect(await others("no-accent.svg")).toBeGreaterThan(0);
+  if (browserName === "chromium") {
+    // Chromium 153 does not load this file in an `<img>`, with a size or not, even in a page without GWEN.
+    expect(await call(page, "preload", "/art/latin.svg")).toBe("RENDERER:IMAGE_LOAD_FAILED");
+  } else {
+    expect(await others("latin.svg")).toBe(0);
+  }
 });
 
 test("an SVG with a side of 0 is refused, and its look is one error", async ({ page }) => {
