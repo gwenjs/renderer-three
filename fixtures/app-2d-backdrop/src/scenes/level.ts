@@ -11,7 +11,7 @@ import { lab } from "../plugins/lab.js";
 import type { Sides } from "../plugins/lab.js";
 import { asked } from "./cave.js";
 
-/** The game: the spec asks for what is in it. It sleeps under the cave. */
+/** The game: the spec asks for what is in it. It sleeps under the cave and is covered by the menu. */
 export const Level = defineScene(
   "level",
   () => {
@@ -66,6 +66,14 @@ export const Level = defineScene(
     lab.push = async (looks) => {
       asked.looks = looks;
       return (await scenes.push("cave")).ok;
+    };
+    lab.cover = async () => (await scenes.push("menu")).ok;
+    lab.hold = (id) => {
+      const scope = lookup.get(idOf(id))?.scope;
+      if (!scope) throw new Error(`no decor ${id}`);
+      scope.pause();
+      // The lookup does not find a paused actor.
+      lab.goOn = () => scope.resume();
     };
     lab.back = async () => (await scenes.back()).ok;
   },

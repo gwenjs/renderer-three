@@ -188,3 +188,41 @@ test("a picture that does not load comes once on engine.errors, for two maps", a
   ]);
   expect(await extent(page, BACK)).toEqual([]);
 });
+
+for (const first of ["the pause", "the modal"] as const) {
+  test(`an actor paused by the game, then covered by a modal, comes back when it goes on: ${first} ends first`, async ({
+    page,
+  }) => {
+    await open(page);
+    const box = { w: 32, h: 32, color: GREEN } as const;
+    const left = { tiles: [flat(16, 2, { at: [-150, -16] })], box, at: [-80, 0] } as const;
+    const right = { tiles: [flat(16, 2, { at: [60, -16] })], box, at: [140, 0] } as const;
+    const id = Number(await call(page, "add", left));
+    await call(page, "add", right);
+    const ALL = [-150, -16, 306, 32];
+    /** The actor beside it, which the game does not pause: its map, then its box. */
+    const OTHER = [60, -16, 96, 32];
+    const seen = (): Promise<number[]> => extent(page, BACK);
+    const both = async (): Promise<void> => {
+      expect(await seen()).toEqual(ALL);
+      expect(await tileAt(page, -134, 0)).toBe(16);
+      expect(await colours(page, [[-80, 0]])).toEqual([GREEN]);
+    };
+    await both();
+    await call(page, "hold", id);
+    expect(await seen(), "paused").toEqual(OTHER);
+    expect(await call(page, "cover")).toBe(true);
+    expect(await seen(), "paused, under the modal").toEqual(OTHER);
+    if (first === "the modal") {
+      expect(await call(page, "back")).toBe(true);
+      expect(await seen(), "the modal is closed, the actor is still paused").toEqual(OTHER);
+      await call(page, "goOn");
+      await both();
+      return;
+    }
+    await call(page, "goOn");
+    await both();
+    expect(await call(page, "back")).toBe(true);
+    await both();
+  });
+}
