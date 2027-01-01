@@ -43,7 +43,10 @@ describe("module", () => {
     ]);
   });
 
-  it("the module implements #gwen/visual with the visual entry of the package", () => {
-    expect(rendererThreeModule.implements).toEqual({ visual: "@gwenjs/renderer-three/visual" });
+  it("the module implements #gwen/backdrop and #gwen/visual with the entries of the package", () => {
+    expect(rendererThreeModule.implements).toEqual({
+      backdrop: "@gwenjs/renderer-three/backdrop",
+      visual: "@gwenjs/renderer-three/visual",
+    });
   });
 });

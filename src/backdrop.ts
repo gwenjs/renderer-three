@@ -38,6 +38,7 @@ export type {
   AssetRef,
   BackdropHandle,
   BackdropStyle,
+  SceneryLook,
   TileGrid,
   TilesHandle,
   TilesLook,
@@ -229,3 +230,6 @@ export const useTiles: BackdropEntry["useTiles"] = (look) => {
     return true;
   });
 };
+
+/** Draw a picture of the scenery. Call it in a scene, a system or an actor. */
+export const useScenery: BackdropEntry["useScenery"] = () => ({ set() {} });
