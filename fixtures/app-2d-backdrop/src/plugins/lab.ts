@@ -64,8 +64,8 @@ export interface BackdropLab {
    * this very camera, ten times nearer. `once`: one update of the scene for all the views.
    */
   redraw(how: "scene" | "mesh" | "copy" | "same" | "once"): void;
-  /** Draws the scene on a second canvas too, as a camera at (0, 0) sees it. */
-  twin(): void;
+  /** Draws the scene on a second canvas too, before or after gwen does. Its camera is at (0, 0). */
+  twin(first: boolean): void;
   /** How many pixels of the second canvas are not those of the first. */
   apart(): number;
   /** No viewport has a camera. */
@@ -152,7 +152,7 @@ export default definePlugin(() => ({
       };
       scene.add(mirror);
     };
-    lab.twin = () => {
+    lab.twin = (before) => {
       const service = engine.inject("renderer:three");
       const { scene, renderViews } = service;
       const [first] = document.getElementsByTagName("canvas");
@@ -162,8 +162,9 @@ export default definePlugin(() => ({
       other.setClearColor(0x0000ff);
       const camera = new OrthographicCamera(-200, 200, -100, 100, -1000, 1000);
       service.renderViews = (...given) => {
+        if (before) other.render(scene, camera);
         renderViews(...given);
-        other.render(scene, camera);
+        if (!before) other.render(scene, camera);
       };
       const read = (canvas: HTMLCanvasElement): Uint32Array => {
         const context = new OffscreenCanvas(first.width, first.height).getContext("2d");

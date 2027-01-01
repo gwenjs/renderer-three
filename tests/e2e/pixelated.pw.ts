@@ -249,18 +249,33 @@ for (const how of ["scene", "mesh", "copy", "same", "once"] as const) {
   });
 }
 
-test("a second canvas of the game shows the same scene after a picture changes beside a cut one", async ({
-  page,
-}) => {
-  const small = { ...SHEET, w: 16, h: 16 };
-  await call(page, "add", { image: { ...SHEET, w: 768, h: 768 }, at: [0, 300] });
-  const id = Number(await call(page, "add", { image: small }));
-  await call(page, "twin");
-  expect(await call(page, "apart")).toBe(0);
-  await call(page, "remove", id);
-  await call(page, "add", { image: { ...SHEET, flipX: true } });
-  expect(await call(page, "apart")).toBe(0);
-});
+for (const [when, before] of [
+  ["after gwen", false],
+  ["before gwen", true],
+] as const) {
+  test(`a game that draws the scene on a second canvas ${when}: the two canvases stay the same`, async ({
+    page,
+  }) => {
+    const small = { ...SHEET, w: 16, h: 16 };
+    await call(page, "add", { image: { ...SHEET, w: 768, h: 768 }, at: [0, 450] });
+    const half = Number(await call(page, "add", { image: SHEET, at: [200, -40] }));
+    const old = Number(await call(page, "add", { image: small, at: [-100, 0] }));
+    await call(page, "twin", before);
+    const same = async (what: string): Promise<void> => {
+      await frames(page, 6);
+      expect(await call(page, "apart"), what).toBe(0);
+    };
+    await same("a picture is cut, another one in part");
+    await call(page, "move", half, 0, -40);
+    await same("the second one comes into the view");
+    await call(page, "remove", old);
+    await call(page, "add", { image: { ...small, flipX: true }, at: [-100, 0] });
+    await same("a small one is another one");
+    await call(page, "redraw", "once");
+    await call(page, "move", half, 50, -40);
+    await same("the game updates the scene once");
+  });
+}
 
 test("each large picture of an order is cut, and a small one beside them sends only its place", async ({
   page,
