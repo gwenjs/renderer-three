@@ -8,6 +8,7 @@ import { onCleanup, useEngine } from "#gwen/core";
 import { useService } from "#gwen/system";
 import {
   checkHexColor,
+  getPictureName,
   pictureOf,
   RendererErrorCodes,
   useOwnerVisibility,
@@ -178,7 +179,7 @@ export const useImage: VisualEntry["useImage"] = (look) => {
         engine.errors.emit({
           level: "error",
           code: RendererErrorCodes.IMAGE_LOAD_FAILED,
-          message: `The picture "${image.url}" is not drawn.`,
+          message: `The picture "${getPictureName(image)}" is not drawn.`,
           source: "@gwenjs/renderer-three",
           error,
           context: { url: image.url },
