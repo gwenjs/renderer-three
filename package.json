@@ -49,6 +49,7 @@
     "bench": "playwright test -c tests/bench/playwright.config.ts",
     "test:family": "tsc --noEmit -p fixtures/app-2d-family && playwright test -c tests/family/playwright.config.ts",
     "test:drawing": "playwright test -c tests/drawing/playwright.config.ts",
+    "test:backdrop": "playwright test -c tests/backdrop/playwright.config.ts",
     "lint": "oxlint --config oxlint.json src tests fixtures scripts",
     "lint:fix": "oxlint --config oxlint.json --fix src tests fixtures scripts",
     "format": "oxfmt src tests fixtures scripts",

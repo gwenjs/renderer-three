@@ -53,6 +53,8 @@ node <gwen>/scripts/stack/registry.mjs run --out <stack-tarballs> --satellite <c
   --cmd "pnpm build" --cmd "pnpm add -D @gwenjs/cli" --cmd "pnpm test:drawing"
 ```
 
+`pnpm test:backdrop` runs the [backdrop suite](https://github.com/gwenjs/gwen/blob/v1-alpha/docs/kit/plugin-conformance.md#backdrop) in the same way, in Chromium, Firefox and WebKit.
+
 ## The three entry
 
 `@gwenjs/renderer-three/three` re-exports `three` at the pinned version (one copy of three.js for the game and the plugin). Names, regenerated at each `three` bump:
