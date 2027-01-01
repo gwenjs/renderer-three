@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { GwenContextError } from "@gwenjs/kit";
+import { UnknownLayerError } from "@gwenjs/renderer-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { GwenRendererThreeError, RendererThreeErrorCodes } from "../src/errors.js";
 import type { RendererThreeErrorCode } from "../src/errors.js";
@@ -30,6 +31,8 @@ describe("errors", () => {
     });
     expect(session.container.querySelectorAll("canvas")).toHaveLength(0);
     expect(engine.inject("layerManager").has("renderer:three")).toBe(false);
+    const service = engine.inject("renderer:three");
+    expect(() => service.getLayerElement("world")).toThrowError(/the renderer is not mounted/);
   });
 
   it("the WEBGL_UNAVAILABLE error docsUrl points at the renderer-three Pages base and the code anchor", async () => {
@@ -45,33 +48,55 @@ describe("errors", () => {
     );
   });
 
-  it("getLayerElement before mount throws RENDERER_THREE:NOT_MOUNTED", async () => {
+  it("getLayerElement before the mount and after the stop says that the renderer is not mounted, and when to read it", async () => {
     const session = await openSession();
-    await session.handle.engine.use(session.plugin());
-    const service = session.handle.engine.inject("renderer:three");
-    expect(() => service.getLayerElement("world")).toThrowError(
-      expect.objectContaining({ code: "RENDERER_THREE:NOT_MOUNTED" }),
-    );
-    expect(() => service.getLayerElement("world")).toThrowError(GwenRendererThreeError);
-    expect(() => service.getLayerElement("world")).toThrowError(
-      /does not exist before the renderer is mounted/,
-    );
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    const service = engine.inject("renderer:three");
+    const check = (moment: string): void => {
+      const read = () => service.getLayerElement("world");
+      expect.soft(read, moment).toThrowError(GwenRendererThreeError);
+      expect.soft(read, moment).toThrowError(
+        expect.objectContaining({
+          code: "RENDERER_THREE:NOT_MOUNTED",
+          message: expect.stringContaining(
+            "[ThreeRendererService.getLayerElement()] The three.js canvas is not in the page: the renderer is not mounted.",
+          ),
+          // None in production.
+          hint: __GWEN_DEV__
+            ? "Read it while the engine runs with the plugin. If it does, the mount failed: see engine.errors."
+            : undefined,
+        }),
+      );
+    };
+    check("before the mount");
+    await session.handle.advance(1, FRAME);
+    expect(service.getLayerElement("world")).toBe(session.container.querySelector("canvas"));
+    await engine.stop();
+    check("after the stop");
   });
 
-  it("getLayerElement of an unknown layer throws RENDERER:UNKNOWN_LAYER", async () => {
+  it("getLayerElement of an unknown layer throws UnknownLayerError, at any moment", async () => {
     const session = await openSession();
-    await session.handle.engine.use(session.plugin());
-    const service = session.handle.engine.inject("renderer:three");
-    expect(() => service.getLayerElement("nope")).toThrowError(
-      expect.objectContaining({ code: "RENDERER:UNKNOWN_LAYER" }),
-    );
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    const service = engine.inject("renderer:three");
+    const check = (layer: string, moment: string): void => {
+      const read = () => service.getLayerElement(layer);
+      expect.soft(read, moment).toThrowError(UnknownLayerError);
+      expect.soft(read, moment).toThrowError(
+        expect.objectContaining({
+          code: "RENDERER:UNKNOWN_LAYER",
+          message: expect.stringContaining(`Layer "${layer}" not found in "renderer:three".`),
+        }),
+      );
+    };
+    check("nope", "before the mount");
     await session.handle.advance(1, FRAME);
-    expect(() => service.getLayerElement("nope")).toThrowError(
-      expect.objectContaining({ code: "RENDERER:UNKNOWN_LAYER" }),
-    );
-    expect(() => service.getLayerElement("toString")).toThrowError(
-      expect.objectContaining({ code: "RENDERER:UNKNOWN_LAYER" }),
-    );
+    check("nope", "mounted");
+    check("toString", "mounted, a name that each object has");
+    await engine.stop();
+    check("nope", "after the stop");
   });
 
   it("useThree outside an actor throws CORE:OUTSIDE_ACTOR_CONTEXT naming useThree", async () => {
