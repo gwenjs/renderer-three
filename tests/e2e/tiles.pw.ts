@@ -1,9 +1,10 @@
 /** `useTiles` of `@gwenjs/renderer-three/backdrop` (#71), read on the pixels. */
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { TilesLook } from "@gwenjs/renderer-three/backdrop";
-import { art, call, compare, DEV, gridOf, mapOf, open, PROD } from "../support/level.js";
+import { art, call, compare, DEV, gridOf, mapOf, open, PROD, settled } from "../support/level.js";
 import type { Sight } from "../support/level.js";
+import { test } from "../support/display.js";
 import { colours, extent, frames } from "../support/screen.js";
 
 const SHEET = art("sheet.png");
@@ -37,15 +38,16 @@ for (const density of [1, 1.5]) {
   test.describe(`at density ${density}`, () => {
     test.use({ viewport: { width: 640, height: 400 }, deviceScaleFactor: density });
 
-    for (const pixelated of [true, false]) {
-      test(`a map of 200 by 50 shows no gap and nothing of a neighbour tile, ${pixelated ? "hard" : "smooth"}, at any zoom, place and turn of the camera`, async ({
-        page,
-      }) => {
-        await open(page);
-        const look = { ...MAP, pixelated };
-        await call(page, "add", { tiles: [look] });
-        const wrong: string[] = [];
-        for (const zoom of [0.75, 1, 1.5, 2.3, 3.7]) {
+    // One test for each zoom: all of them in one take 30 seconds in WebKit on the CI runner.
+    for (const pixelated of [true, false])
+      for (const zoom of [0.75, 1, 1.5, 2.3, 3.7])
+        test(`a map of 200 by 50 shows no gap and nothing of a neighbour tile, ${pixelated ? "hard" : "smooth"}, at zoom ${zoom}, at any place and turn of the camera`, async ({
+          page,
+        }) => {
+          await open(page);
+          const look = { ...MAP, pixelated };
+          await call(page, "add", { tiles: [look] });
+          const wrong: string[] = [];
           for (const [x, turn] of [
             [0, 0],
             [0.1, 0],
@@ -55,10 +57,8 @@ for (const density of [1, 1.5]) {
             [-37.7, 1.2],
           ] as const)
             wrong.push(...(await see(page, look, { x, y: x / 3, zoom, turn, density })));
-        }
-        expect(wrong).toEqual([]);
-      });
-    }
+          expect(wrong).toEqual([]);
+        });
   });
 }
 
@@ -337,7 +337,7 @@ for (const [name, look, says, drawn] of FAULTS) {
     await open(page);
     await call(page, "add", { tiles: [look] });
     await page.waitForLoadState("networkidle");
-    await frames(page);
+    await settled(page);
     expect(await shown(page)).toEqual(drawn.map((tile) => tile > 0));
     if (drawn.length === 0) expect(await extent(page, BACK)).toEqual([]);
     expect(await call(page, "errors")).toEqual([]);

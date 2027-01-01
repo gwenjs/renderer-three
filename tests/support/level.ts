@@ -3,7 +3,6 @@ import type { Page } from "@playwright/test";
 import type { SceneryLook, TileGrid, TilesLook } from "@gwenjs/renderer-three/backdrop";
 import type { BackdropLab } from "../../fixtures/app-2d-backdrop/src/plugins/lab.js";
 import { png } from "./png.js";
-import { frames } from "./screen.js";
 
 /** The game, built for production, then for development. */
 export const PROD = "http://127.0.0.1:4178/";
@@ -45,6 +44,10 @@ export function gridOf(columns: number, rows: number, holes = false) {
   return { tiles, mapWidthTiles: columns, mapHeightTiles: rows } satisfies TileGrid;
 }
 
+/** Wait until what the game was told is whole on the screen. */
+export const settled = (page: Page): Promise<unknown> =>
+  page.evaluate(() => window.backdropLab?.settle?.());
+
 /** Call one function of the lab on the page, then let the game draw. */
 export async function call<K extends keyof BackdropLab>(
   page: Page,
@@ -59,7 +62,7 @@ export async function call<K extends keyof BackdropLab>(
     },
     [name, args] as const,
   );
-  await frames(page);
+  await settled(page);
   return result;
 }
 
@@ -127,7 +130,7 @@ export async function compare(
   { x = 0, y = 0, zoom = 1, turn = 0, density = 1, from = 0, to }: Sight,
   stand: Stand = {},
 ): Promise<{ drawn: number; wrong: string[] }> {
-  await frames(page);
+  await settled(page);
   const { tiles, mapWidthTiles: columns, mapHeightTiles: rows, tileSizePx: size = 16 } = grid;
   const given = { tiles: Array.from(tiles), columns, rows, size, repeat, at, parallax, pixelated };
   return page.locator("canvas").evaluate(
