@@ -165,9 +165,10 @@ export const useImage: VisualEntry["useImage"] = (look) => {
   let url: string | undefined;
   let picture: Picture | undefined;
   let live = true;
-  /** The file that is drawn, and what it is when it is an SVG. */
+  /** The file that is drawn, what it is when it is an SVG, and the same when its texture grows for this look. */
   let drawn: HTMLImageElement | undefined;
   let vector: Vector | undefined;
+  let held: Vector | undefined;
 
   const ask = (image: Image["image"], write: () => void): Picture => {
     const asked = pictureOf(engine, image);
@@ -200,10 +201,11 @@ export const useImage: VisualEntry["useImage"] = (look) => {
       }
       const { source } = picture;
       if (source !== drawn) {
-        vector?.release();
+        held?.release();
         drawn = source;
         vector = source && vectorOf(service, source);
-        vector?.hold();
+        held = hard === 1 ? undefined : vector;
+        held?.hold();
       }
       if (source === undefined) return undefined;
       const { frame = [0, 0, source.naturalWidth, source.naturalHeight], repeat } = now;
@@ -218,13 +220,13 @@ export const useImage: VisualEntry["useImage"] = (look) => {
         spot: [x0, y0, x1, y1, hard],
         cut: frame,
         picture: (vector ?? pictureMaterial(service, source)).material,
-        vector: hard === 1 ? undefined : vector,
+        vector: held,
       };
     },
   });
   onCleanup(() => {
     live = false;
-    vector?.release();
+    held?.release();
   });
   return { set };
 };

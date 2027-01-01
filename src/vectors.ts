@@ -11,27 +11,34 @@ const MOST_SIDE = 1024;
 const ROOM = 1.01;
 /** What all the SVG of one renderer take on the card once they are larger than their files. */
 const MOST_BYTES = 64 * 2 ** 20;
+/** How long a file that no look draws keeps its texture, in milliseconds: a look that comes back finds it. */
+const KEPT = 2000;
 
 /**
  * The texture of an SVG has one level for each step, each one drawn from the file: the last one is the file as it
  * is. A pixel reads the level of its own size, so a small look beside a large one does not change. No level mixes
- * two parts of the file, as the ones that a card makes do. Hard pixels are those of the file.
+ * two parts of the file, as the ones that a card makes do. Hard pixels are those of the file. The side that shows
+ * the file larger picks the level: along the other one, a pixel takes up to 8 places, to skip nothing.
  */
 const SVG = `uniform sampler2D map; uniform vec2 size;
 void main() { vec2 span = vSpot.xy * vCut.zw, across = dFdx(span), down = dFdy(span);
+vec2 wide = vec2(length(vec2(across.x, down.x)), length(vec2(across.y, down.y)));
 float last = max(0., round(log2(float(textureSize(map, 0).x) / size.x)));
-float step = -log2(max(1e-6, min(length(vec2(across.x, down.x)), length(vec2(across.y, down.y)))));
-float level = last - clamp(ceil(step - .015), 0., last) * (1. - vSpot.z);
-vec2 at = fract(vSpot.xy) * vCut.zw; vec2 edge = min(.5 * size / vec2(textureSize(map, int(level))), .5 * vCut.zw);
-at = mix(clamp(at, edge, vCut.zw - edge), floor(at) + .5, vSpot.z);
-gl_FragColor = textureLod(map, (vCut.xy + at) / size, level) * vec4(vTone.rgb, 1.) * vTone.a; }`;
+float step = clamp(ceil(-log2(max(1e-6, min(wide.x, wide.y))) - .015), 0., last) * (1. - vSpot.z);
+vec2 at = fract(vSpot.xy) * vCut.zw, edge = min(.5 * vCut.zw, .5 * exp2(-step));
+vec2 row = wide.x > wide.y ? vec2(wide.x, 0.) : vec2(0., wide.y);
+float count = step > 0. ? clamp(ceil(max(row.x, row.y) * exp2(step) * .5 - .015), 1., 8.) : 1.;
+vec4 sum = vec4(0.);
+for (float i = .5; i < count; i += 1.) { vec2 place = at + row * (i / count - .5);
+sum += textureLod(map, (vCut.xy + mix(clamp(place, edge, vCut.zw - edge), floor(at) + .5, vSpot.z)) / size, last - step); }
+gl_FragColor = sum / count * vec4(vTone.rgb, 1.) * vTone.a; }`;
 
 /** An SVG file and its texture. */
 export interface Vector {
   readonly material: ShaderMaterial;
   /** A look draws it. */
   hold(): void;
-  /** That look ends. The last one gives back what the texture took over the file. */
+  /** That look ends. Soon after the last one, what the texture took over the file is given back. */
   release(): void;
   /** `camera` draws the look whose first corner is `v`: the texture grows if the screen shows it larger. */
   see(corners: Corners, v: number, camera: ViewCamera): void;
@@ -72,25 +79,30 @@ function fits(corners: Corners, v: number, camera: ViewCamera, scale: number): b
   return true;
 }
 
-/** How many pixels of the screen one pixel of the file takes, at most. 0: the look is out of the view. */
+/**
+ * How many pixels of the screen one pixel of the file takes along a side of the look, at most. 0: the look is out of
+ * the view. A look that goes behind the camera comes as close as can be: there is no limit.
+ */
 function scaleOf({ place, spot, cut }: Corners, v: number, camera: ViewCamera): number {
   const { elements: m } = camera.clip;
-  for (let i = 0; i < 3; i += 1) {
+  for (let i = 0; i < 4; i += 1) {
     const [x, y] = [place.getX(v + i), place.getY(v + i)];
     clip[i * 3] = m[0] * x + m[4] * y + m[12];
     clip[i * 3 + 1] = m[1] * x + m[5] * y + m[13];
     clip[i * 3 + 2] = m[3] * x + m[7] * y + m[15];
   }
   const [x0 = 0, y0 = 0, d0 = 0, x1 = 0, y1 = 0, d1 = 0, x2 = 0, y2 = 0, d2 = 0] = clip;
-  const [x3, y3, d3] = [x1 + x2 - x0, y1 + y2 - y0, d1 + d2 - d0];
-  if (!(Math.min(d0, d1, d2, d3) > 0)) return 0;
+  const [x3 = 0, y3 = 0, d3 = 0] = clip.subarray(9);
+  if (!(Math.max(d0, d1, d2, d3) > 0)) return 0;
   if (x0 > d0 && x1 > d1 && x2 > d2 && x3 > d3) return 0;
   if (-x0 > d0 && -x1 > d1 && -x2 > d2 && -x3 > d3) return 0;
   if (y0 > d0 && y1 > d1 && y2 > d2 && y3 > d3) return 0;
   if (-y0 > d0 && -y1 > d1 && -y2 > d2 && -y3 > d3) return 0;
-  const [w, h] = [camera.width / 2, camera.height / 2];
-  const across = Math.hypot((x1 / d1 - x0 / d0) * w, (y1 / d1 - y0 / d0) * h);
-  const down = Math.hypot((x2 / d2 - x0 / d0) * w, (y2 / d2 - y0 / d0) * h);
+  if (!(Math.min(d0, d1, d2, d3) > 0)) return Number.POSITIVE_INFINITY;
+  const side = (x: number, y: number, d: number, ex: number, ey: number, ed: number): number =>
+    Math.hypot((ex / ed - x / d) * camera.width, (ey / ed - y / d) * camera.height) / 2;
+  const across = Math.max(side(x0, y0, d0, x1, y1, d1), side(x2, y2, d2, x3, y3, d3));
+  const down = Math.max(side(x0, y0, d0, x2, y2, d2), side(x1, y1, d1, x3, y3, d3));
   return Math.max(
     across / Math.abs((spot.getX(v + 1) - spot.getX(v)) * cut.getZ(v)),
     down / Math.abs((spot.getY(v + 2) - spot.getY(v)) * cut.getW(v)),
@@ -102,30 +114,43 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
   map.minFilter = LinearMipmapNearestFilter;
   const { naturalWidth: w, naturalHeight: h } = source;
   let [looks, scale] = [0, 1];
+  let leaving: ReturnType<typeof setTimeout> | undefined;
+  /** The level that three.js sends to the card: it asks for it twice. */
+  let sent: { readonly times: number; readonly canvas: HTMLCanvasElement } | undefined;
+  map.onUpdate = () => (sent = undefined);
   /** Every level over the file, for a first level of `times` the file. */
   const bytes = (times: number): number => (w * h * 16 * (times * times - 1)) / 3;
   const drawn = (times: number): HTMLCanvasElement => {
+    if (sent?.times === times) return sent.canvas;
     const canvas = source.ownerDocument.createElement("canvas");
     [canvas.width, canvas.height] = [w * times, h * times];
     canvas.getContext("2d")?.drawImage(source, 0, 0, canvas.width, canvas.height);
+    sent = { times, canvas };
     return canvas;
   };
   const resize = (next: number): void => {
     all.bytes += bytes(next) - bytes(scale);
     scale = next;
-    const levels: (HTMLCanvasElement | HTMLImageElement)[] = [];
-    for (let times = next; times > 1; times /= 2) levels.push(drawn(times));
+    // Drawn when three.js reads it, and not kept: a canvas is empty after the graphics process of the browser dies.
+    const levels: HTMLCanvasElement[] = [];
+    for (let times = next; next > 1 && times >= 1; times /= 2)
+      Object.defineProperty(levels, levels.length, {
+        get: () => (times > 1 ? drawn(times) : source),
+      });
     // three.js gives a texture its size once: the card needs another one.
     map.dispose();
-    Object.assign(map, { mipmaps: next > 1 ? [...levels, source] : [] });
+    map.mipmaps = levels;
     map.needsUpdate = true;
   };
   return {
     material,
-    hold: () => void (looks += 1),
+    hold() {
+      looks += 1;
+      clearTimeout(leaving);
+    },
     release() {
       looks -= 1;
-      if (looks === 0 && scale > 1) resize(1);
+      if (looks === 0 && scale > 1) leaving = setTimeout(resize, KEPT, 1);
     },
     see(corners, v, camera) {
       if (!camera.turn.free || scale * 2 * Math.max(w, h) > MOST_SIDE) return;

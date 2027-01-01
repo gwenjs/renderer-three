@@ -83,7 +83,9 @@ it("two engines have each their own texture of an SVG, and a scene that is left 
   large.texture.addEventListener("dispose", freed);
   await navigate(large.session, (scenes) => scenes.replace("cave"));
   expect(texturesOf(large.scene)).toEqual([]);
-  expect(levels(large.texture)).toEqual([]);
+  // Two seconds: a look that comes back before finds the texture.
+  expect(levels(large.texture)).toEqual([320, 160, 80, 40]);
+  await vi.waitFor(() => expect(levels(large.texture)).toEqual([]), 4000);
   expect(freed).toHaveBeenCalledTimes(1);
   expect(texturesOf(small.scene)).toEqual([small.texture]);
 });
