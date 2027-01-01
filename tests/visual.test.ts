@@ -411,6 +411,36 @@ describe("useImage and preloadImage", () => {
     await expect(preloadImage(IMAGE)).rejects.toThrow("preloadImage");
   });
 
+  it("a picture that does not load is named short when its url holds the file, and by its url else", async () => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    /** Its url holds its file: a long one, that ends with `last`. */
+    const embedded = (last: string): AssetRef<"image"> => ({
+      kind: "image",
+      key: "data",
+      url: `data:image/png;base64,${"A".repeat(5000)}${last}`,
+    });
+    const images = [embedded("1"), embedded("2"), IMAGE];
+    const errors: { readonly message: string; readonly context?: unknown }[] = [];
+    engine.errors.on((event) => errors.push(event));
+    const Broken = defineActor("VisualBroken", (image: AssetRef<"image">) => {
+      useImage({ image });
+    });
+    await engine.use(Broken.plugin);
+    // happy-dom loads no file: the size of each picture is 0, and the loader refuses it.
+    for (const image of images) engine.run(() => useActor(Broken).spawn(image));
+    await vi.waitFor(() => expect(errors).toHaveLength(3));
+    const [one, two, plain] = errors.map(({ message }) => message);
+    const short = /^The picture "data:image\/png \(\d+ characters, [\da-f]{6}\)" is not drawn\.$/;
+    expect(one).toMatch(short);
+    expect(two).toMatch(short);
+    expect(one).not.toBe(two);
+    expect(plain).toBe('The picture "/hero.png" is not drawn.');
+    // For a program: the whole url.
+    expect(errors.map(({ context }) => context)).toEqual(images.map(({ url }) => ({ url })));
+  });
+
   it.skipIf(!__GWEN_DEV__)("a tint that is not #rgb or #rrggbb throws in development", async () => {
     const session = await openSession();
     const { engine } = session.handle;
