@@ -130,7 +130,7 @@ export const Crate = defineActor("Crate", () => {
 });
 ```
 
-Une boîte ou une image suit l'acteur : place, rotation et échelle. Sans transform, elle est en (0, 0). `order` est un nombre quelconque, 0 par défaut : le plus haut est devant, et à ordre égal le dernier look créé est devant. Un look n'est pas dessiné tant que la scène de son acteur dort, tant que son acteur attend dans son pool, ni tant que le jeu met son acteur en pause. Une scène modale seule ne le cache pas. Un look créé dans le `enter` d'un état de `useStates()` ne voit pas la pause de l'acteur : il reste dessiné.
+Une boîte ou une image suit l'acteur : place, rotation et échelle. Sans transform, elle est en (0, 0). `order` est un nombre quelconque, 0 par défaut : le plus haut est devant, et à ordre égal le dernier look créé est devant. Un look n'est pas dessiné tant que la scène de son acteur dort, tant que son acteur attend dans son pool, ni tant que le jeu met son acteur en pause. Une scène modale seule ne le cache pas.
 
 - `round: true` dessine l'ellipse de la boîte.
 - Un viewport sans caméra active est dessiné comme depuis une caméra en (0, 0) et au zoom 1.
