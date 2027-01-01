@@ -30,7 +30,7 @@ export const Decor = defineActor(
     made.push(...scenery.map((look) => useScenery(look)));
     // The array of the game changes after the call.
     if (spoil) for (const { grid } of tiles) Object.assign(grid.tiles, { 0: 7 });
-    return { tiles: made };
+    return { tiles: made, move: (x: number, y: number) => transform.setPosition(x, y) };
   },
 );
 export const DecorPool = defineActorPool(Decor, { size: 1 });

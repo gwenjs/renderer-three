@@ -14,8 +14,8 @@ declare global {
   interface Window {
     /** The corners of the looks of each draw call of the last picture, in world units. */
     drawn: number[][];
-    /** How many times the last picture sent data to the card. */
-    sent: number;
+    /** How many numbers the last picture sent to the card, each time. */
+    sizes: number[];
   }
 }
 
@@ -24,13 +24,13 @@ test.use({ viewport: { width: 400, height: 200 } });
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.drawn = [];
-    window.sent = 0;
-    let [calls, count]: [number[][], number] = [[], 0];
+    window.sizes = [];
+    let [calls, counts]: [number[][], number[]] = [[], []];
     const proto = WebGL2RenderingContext.prototype;
     const { bufferSubData, drawElements } = proto;
     Object.defineProperty(proto, "bufferSubData", {
       value(this: WebGL2RenderingContext, ...given: unknown[]) {
-        count += 1;
+        counts.push(Number(given[4]));
         Reflect.apply(bufferSubData, this, given);
       },
     });
@@ -52,8 +52,8 @@ test.beforeEach(async ({ page }) => {
     const { port1, port2 } = new MessageChannel();
     // The game draws in a promise, after its animation frame returns.
     port1.onmessage = () => {
-      [window.drawn, window.sent] = [calls, count];
-      [calls, count] = [[], 0];
+      [window.drawn, window.sizes] = [calls, counts];
+      [calls, counts] = [[], []];
     };
     window.requestAnimationFrame = (run) =>
       ask((time) => {
@@ -78,14 +78,19 @@ function copiesOf(across: number, down = across) {
   return { tiles, mapWidthTiles, mapHeightTiles };
 }
 
-/** The width and the height of the box of each look that the card drew, in world units. */
-const sizes = async (page: Page): Promise<number[][]> => {
+/** The eight numbers of the corners of each look that the card drew. */
+const corners = async (page: Page): Promise<number[][]> => {
   await frames(page);
-  return (await page.evaluate(() => window.drawn)).map((corners) => {
-    const [xs, ys] = [corners.filter((_, i) => i % 2 === 0), corners.filter((_, i) => i % 2 === 1)];
-    return [xs, ys].map((all) => Math.max(...all) - Math.min(...all));
-  });
+  const all = (await page.evaluate(() => window.drawn)).flat();
+  return Array.from({ length: all.length / 8 }, (_, i) => all.slice(i * 8, i * 8 + 8));
 };
+/** The width and the height of the box around a look, in world units. */
+const extent = (look: readonly number[]): number[] =>
+  [0, 1].map((axis) => {
+    const side = look.filter((_, i) => i % 2 === axis);
+    return Math.max(...side) - Math.min(...side);
+  });
+const sizes = async (page: Page): Promise<number[][]> => (await corners(page)).map(extent);
 
 /** When the camera turns, no side of a picture is in the view: the software card is not exact there. */
 const SIGHTS: readonly Sight[] = [
@@ -186,12 +191,12 @@ test("a picture that is small on the screen, a smooth one and a box are not cut,
   const small = { ...SHEET, w: 16, h: 16 };
   await call(page, "add", { image: small, at: [200, 100] });
   expect(await sizes(page)).toEqual([[16, 16]]);
-  expect(await page.evaluate(() => window.sent)).toBe(1);
+  expect(await page.evaluate(() => window.sizes)).toHaveLength(1);
   await call(page, "add", { image: { image: art("sheet.png"), w: 768, h: 768 } });
   await call(page, "add", { box: { w: 900, h: 900, color: "#fff" } });
   expect(await sizes(page)).toContainEqual([768, 768]);
   expect(await sizes(page)).toContainEqual([900, 900]);
-  expect(await page.evaluate(() => window.sent)).toBe(1);
+  expect(await page.evaluate(() => window.sizes)).toHaveLength(1);
 });
 
 test("a picture is large by its size on the screen, against the shorter side of the view", async ({
@@ -214,11 +219,74 @@ test("a picture that is cut no more has its four corners again, and sends only i
   await call(page, "add", { image: SHEET });
   await call(page, "look", 10, 10, 7);
   expect((await sizes(page))[0]?.[0]).toBeLessThan(64);
-  expect(await page.evaluate(() => window.sent)).toBe(2);
+  expect(await page.evaluate(() => window.sizes)).toHaveLength(2);
   await call(page, "look", 0, 0, 1);
   expect((await compare(page, map, {})).wrong).toEqual([]);
   expect(await sizes(page)).toEqual([[64, 64]]);
-  expect(await page.evaluate(() => window.sent)).toBe(1);
+  expect(await page.evaluate(() => window.sizes)).toHaveLength(1);
+});
+
+// `mesh`: the buffers are shared, so the view that goes on has whole pictures. Nothing is out of place, but
+// a graphics card can show the next texel there, as before #75.
+for (const how of ["scene", "mesh", "once"] as const) {
+  test(`a game that draws the scene itself (${how}): each view has the right pixels`, async ({
+    page,
+  }) => {
+    const map = { ...SHEET, grid: copiesOf(12), at: [-384, -384] } as const;
+    const image = { ...SHEET, w: 768, h: 768, repeat: [64, 64] } as const;
+    // Before the other one in the buffers, and never cut.
+    await call(page, "add", { image, at: [5000, 0] });
+    await call(page, "add", { image });
+    await call(page, "split");
+    await call(page, "look", 3, 2, 1, 0, "main");
+    await call(page, "look", -90, 41, 1.5, 0, "right");
+    await call(page, "redraw", how);
+    const left = await compare(page, map, { x: 3, y: 2, to: 200 });
+    expect(left).toEqual({ drawn: 200 * 200, wrong: [] });
+    const right = await compare(page, map, { x: -90, y: 41, zoom: 1.5, from: 200 });
+    expect(right).toEqual({ drawn: 200 * 200, wrong: [] });
+  });
+}
+
+test("each large picture of an order is cut, and a small one beside them sends only its place", async ({
+  page,
+}) => {
+  const large = { ...SHEET, w: 768, h: 768 };
+  await call(page, "add", { box: { w: 900, h: 900, color: "#fff" } });
+  await call(page, "add", { image: large });
+  await call(page, "add", { image: { ...SHEET, w: 16, h: 16 } });
+  await call(page, "add", { image: large, at: [100, 0] });
+  await call(page, "add", { image: large, at: [-100, 0] });
+  const seen = await corners(page);
+  const widths = seen.map((each) => extent(each)[0]);
+  expect(widths[0]).toBe(900);
+  expect(widths[1]).toBeCloseTo(404, 3);
+  expect(widths[2]).toBe(16);
+  expect(widths[3]).toBeCloseTo(404, 3);
+  expect(widths[4]).toBeCloseTo(404, 3);
+  // What the shader reads, three numbers a corner: for the first picture, then for the two last ones.
+  expect(await page.evaluate(() => window.sizes)).toEqual([5 * 8, 12, 24]);
+});
+
+test("a large picture that is cut follows its actor", async ({ page }) => {
+  const image = { ...SHEET, w: 768, h: 768, repeat: [64, 64] } as const;
+  const id = Number(await call(page, "add", { image }));
+  for (const [x, y] of [
+    [17, -9],
+    [-120, 60],
+  ] as const) {
+    await call(page, "move", id, x, y);
+    // gwen draws an actor between its two last steps.
+    await frames(page, 6);
+    const map = { ...SHEET, grid: copiesOf(12), at: [x - 384, y - 384] } as const;
+    expect(await compare(page, map, {})).toEqual({ drawn: 400 * 200, wrong: [] });
+  }
+});
+
+test("a large picture out of the view is not cut, and sends only its place", async ({ page }) => {
+  await call(page, "add", { image: { ...SHEET, w: 768, h: 768 }, at: [5000, 0] });
+  expect(await sizes(page)).toEqual([[768, 768]]);
+  expect(await page.evaluate(() => window.sizes)).toEqual([8]);
 });
 
 test("a flat camera that leans sees the picture up to the edges of its view", async ({ page }) => {
