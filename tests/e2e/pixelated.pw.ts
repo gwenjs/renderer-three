@@ -226,13 +226,14 @@ test("a picture that is cut no more has its four corners again, and sends only i
   expect(await page.evaluate(() => window.sizes)).toHaveLength(1);
 });
 
-// `mesh`: the buffers are shared, so the view that goes on has whole pictures. Nothing is out of place, but
-// a graphics card can show the next texel there, as before #75.
-for (const how of ["scene", "mesh", "once"] as const) {
+// In the middle of a view, the view that goes on has whole pictures: nothing is out of place, but a graphics
+// card can show the next texel there, as before #75. So these rows read the tiles, and not the texels.
+for (const how of ["scene", "mesh", "copy", "same", "once"] as const) {
   test(`a game that draws the scene itself (${how}): each view has the right pixels`, async ({
     page,
   }) => {
-    const map = { ...SHEET, grid: copiesOf(12), at: [-384, -384] } as const;
+    const pixelated = how === "scene" || how === "once";
+    const map = { ...SHEET, grid: copiesOf(12), at: [-384, -384], pixelated } as const;
     const image = { ...SHEET, w: 768, h: 768, repeat: [64, 64] } as const;
     // Before the other one in the buffers, and never cut.
     await call(page, "add", { image, at: [5000, 0] });
@@ -247,6 +248,19 @@ for (const how of ["scene", "mesh", "once"] as const) {
     expect(right).toEqual({ drawn: 200 * 200, wrong: [] });
   });
 }
+
+test("a second canvas of the game shows the same scene after a picture changes beside a cut one", async ({
+  page,
+}) => {
+  const small = { ...SHEET, w: 16, h: 16 };
+  await call(page, "add", { image: { ...SHEET, w: 768, h: 768 }, at: [0, 300] });
+  const id = Number(await call(page, "add", { image: small }));
+  await call(page, "twin");
+  expect(await call(page, "apart")).toBe(0);
+  await call(page, "remove", id);
+  await call(page, "add", { image: { ...SHEET, flipX: true } });
+  expect(await call(page, "apart")).toBe(0);
+});
 
 test("each large picture of an order is cut, and a small one beside them sends only its place", async ({
   page,

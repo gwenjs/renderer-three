@@ -3,13 +3,15 @@ import type { BuildTilemapPhysicsChunksInput } from "@gwenjs/physics2d/tilemap";
 import type { BackdropStyle, SceneryLook, TilesLook } from "@gwenjs/renderer-three/backdrop";
 import type { BoxLook, ImageLook } from "@gwenjs/renderer-three/visual";
 import {
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   OrthographicCamera,
   PlaneGeometry,
+  WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
-import type { WebGLRenderer } from "three";
+import type { Camera } from "three";
 
 /** What one actor draws. A box is a look of `#gwen/visual`, at the place of the actor. */
 export interface DecorProps {
@@ -58,9 +60,14 @@ export interface BackdropLab {
   far(distance: number, lean?: number, x?: number, near?: number): void;
   /**
    * How the game draws the scene too. `scene`, `mesh`: with its own camera, before a view or in the middle
-   * of it, as a mirror does. `once`: one update of the scene for all the views.
+   * of it, as a mirror does. `copy`, `same`: in the middle, with a copy of the camera of the view, or with
+   * this very camera, ten times nearer. `once`: one update of the scene for all the views.
    */
-  redraw(how: "scene" | "mesh" | "once"): void;
+  redraw(how: "scene" | "mesh" | "copy" | "same" | "once"): void;
+  /** Draws the scene on a second canvas too, as a camera at (0, 0) sees it. */
+  twin(): void;
+  /** How many pixels of the second canvas are not those of the first. */
+  apart(): number;
   /** No viewport has a camera. */
   blind(): void;
   /** Two viewports, `main` and `right`, half of the screen each. */
@@ -114,11 +121,11 @@ export default definePlugin(() => ({
       // It sees 40 by 20 units around (0, 0).
       const camera = new OrthographicCamera(-20, 20, -10, 10, -1000, 1000);
       let inside = false;
-      const draw = (renderer: WebGLRenderer): void => {
+      const draw = (renderer: WebGLRenderer, seen: Camera = camera): void => {
         if (inside) return;
         inside = true;
         renderer.setRenderTarget(target);
-        renderer.render(scene, camera);
+        renderer.render(scene, seen);
         renderer.setRenderTarget(null);
         inside = false;
       };
@@ -135,8 +142,39 @@ export default definePlugin(() => ({
         new MeshBasicMaterial({ colorWrite: false }),
       );
       mirror.frustumCulled = false;
-      mirror.onBeforeRender = draw;
+      mirror.onBeforeRender = (renderer, _scene, view) => {
+        if (how === "mesh") return draw(renderer);
+        const lens = how === "copy" ? view.clone() : view;
+        const before = lens.projectionMatrix.clone();
+        lens.projectionMatrix.premultiply(new Matrix4().makeScale(10, 10, 1));
+        draw(renderer, lens);
+        lens.projectionMatrix.copy(before);
+      };
       scene.add(mirror);
+    };
+    lab.twin = () => {
+      const service = engine.inject("renderer:three");
+      const { scene, renderViews } = service;
+      const [first] = document.getElementsByTagName("canvas");
+      if (first === undefined) throw new Error("no canvas");
+      const other = new WebGLRenderer({ preserveDrawingBuffer: true });
+      other.setSize(first.width, first.height, false);
+      other.setClearColor(0x0000ff);
+      const camera = new OrthographicCamera(-200, 200, -100, 100, -1000, 1000);
+      service.renderViews = (...given) => {
+        renderViews(...given);
+        other.render(scene, camera);
+      };
+      const read = (canvas: HTMLCanvasElement): Uint32Array => {
+        const context = new OffscreenCanvas(first.width, first.height).getContext("2d");
+        if (context === null) throw new Error("no 2D context");
+        context.drawImage(canvas, 0, 0);
+        return new Uint32Array(context.getImageData(0, 0, first.width, first.height).data.buffer);
+      };
+      lab.apart = () => {
+        const pixels = read(other.domElement);
+        return read(first).filter((pixel, i) => pixel !== pixels[i]).length;
+      };
     };
     lab.blind = () => cameras.clearFrame();
     lab.split = () => {
