@@ -18,7 +18,7 @@ const HINTS: Record<RendererThreeErrorCode, string> = {
   "RENDERER_THREE:WEBGL_UNAVAILABLE":
     "Run in a browser with WebGL2, or pass createRenderer in the plugin options for a headless test.",
   "RENDERER_THREE:NOT_MOUNTED":
-    "Read the canvas after engine start; the render host mounts the renderer at engine:init.",
+    "Read it while the engine runs with the plugin. If it does, the mount failed: see engine.errors.",
   "RENDERER_THREE:OBJECT_ALREADY_ATTACHED":
     "Attach one object per actor, or detach it from the other actor first.",
 };

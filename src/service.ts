@@ -1,6 +1,6 @@
-import { createCanvasBox } from "@gwenjs/renderer-core";
+import { createCanvasBox, UnknownLayerError } from "@gwenjs/renderer-core";
 import type { CanvasBox } from "@gwenjs/renderer-core";
-import { GwenError, RENDERER_CONTRACT_VERSION } from "@gwenjs/schema";
+import { RENDERER_CONTRACT_VERSION } from "@gwenjs/schema";
 import type { IGwenLogger, LayerDef, RenderView } from "@gwenjs/schema";
 import { Scene, WebGLRenderer } from "three";
 import { createBindings } from "./bindings.js";
@@ -97,15 +97,11 @@ export function createThreeService(
       box?.resize(width, height, dpr);
     },
     getLayerElement(name) {
-      if (!Object.hasOwn(layers, name)) {
-        throw new GwenError("RENDERER:UNKNOWN_LAYER", `Unknown layer "${name}".`, {
-          composable: "ThreeRendererService.getLayerElement",
-        });
-      }
+      if (!Object.hasOwn(layers, name)) throw new UnknownLayerError(name, "renderer:three");
       if (canvas === undefined) {
         throw new GwenRendererThreeError(
           RendererThreeErrorCodes.NOT_MOUNTED,
-          "The three.js canvas does not exist before the renderer is mounted.",
+          "The three.js canvas is not in the page: the renderer is not mounted.",
           { composable: "ThreeRendererService.getLayerElement" },
         );
       }

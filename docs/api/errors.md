@@ -12,9 +12,9 @@ Run in a browser with WebGL2, or pass `createRenderer` in the plugin options for
 
 ### RENDERER_THREE:NOT_MOUNTED {#renderer-three-not-mounted}
 
-`ThreeRendererService.getLayerElement` was called before the renderer was mounted, so the canvas does not exist yet.
+`ThreeRendererService.getLayerElement` was called while the renderer is not mounted: before the engine starts, after it stops, or when the mount failed.
 
-Read the canvas after the engine starts. The render host mounts the renderer at `engine:init`.
+Read the canvas while the engine runs with the plugin. If it does, the mount failed: a listener that you give to `engine.errors.on` before the start gets the cause.
 
 ### RENDERER_THREE:OBJECT_ALREADY_ATTACHED {#renderer-three-object-already-attached}
 
@@ -32,6 +32,6 @@ Attach one object per actor, or detach it from the other actor first.
 | `RENDERER:IMAGE_LOAD_FAILED` | On `engine.errors`, or from `preloadImage`: the file of a picture does not load. |
 | `RENDERER:SURFACE_INVALID` | `layers` holds more than one world layer. |
 | `RENDERER:TILES_INVALID` | `useTiles` got a wrong map, in development. On `engine.errors`: its picture shows the fault, or the map is too big for the graphics card, in production too. |
-| `RENDERER:UNKNOWN_LAYER` | `getLayerElement` received a name that is not a layer. |
+| `RENDERER:UNKNOWN_LAYER` | `getLayerElement` received a name that is not a layer. This renderer has one layer: `world`, or the name that you gave to the option `layer`. |
 
 The namespaces `CORE:` and `RENDERER:` are documented on the errors page of the GWEN docs.
