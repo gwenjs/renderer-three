@@ -72,12 +72,18 @@ export async function extent(page: Page, back: Hex): Promise<number[]> {
       context.drawImage(picture, 0, 0);
       const { data: bytes } = context.getImageData(0, 0, width, height);
       let [left, top, right, bottom] = [width, height, 0, 0];
+      // No array for a pixel: a dense screen has millions of them.
       for (let at = 0; at < width * height; at += 1) {
-        const [r = 0, g = 0, b = 0] = bytes.subarray(at * 4, at * 4 + 3);
+        const r = bytes[at * 4] ?? 0;
+        const g = bytes[at * 4 + 1] ?? 0;
+        const b = bytes[at * 4 + 2] ?? 0;
         if (((r << 16) | (g << 8) | b) === empty) continue;
-        const [x, y] = [at % width, Math.floor(at / width)];
-        [left, top] = [Math.min(left, x), Math.min(top, y)];
-        [right, bottom] = [Math.max(right, x + 1), Math.max(bottom, y + 1)];
+        const x = at % width;
+        const y = Math.floor(at / width);
+        left = Math.min(left, x);
+        top = Math.min(top, y);
+        right = Math.max(right, x + 1);
+        bottom = Math.max(bottom, y + 1);
       }
       if (right === 0) return [];
       return [left - width / 2, top - height / 2, right - left, bottom - top];
