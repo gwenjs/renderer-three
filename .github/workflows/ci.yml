@@ -25,8 +25,17 @@ jobs:
     uses: gwenjs/gwen/.github/workflows/plugin-conformance.yml@v1-alpha
 
   # Decision 12: the browser lines of this repo run here, on a built fixture game.
+  # A job for each browser, and one for the three other suites: together they came too near to the 15 minutes.
   e2e:
-    name: Browsers (Playwright)
+    name: Browsers (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: chromium, name: Chromium, browser: chromium }
+          - { id: firefox, name: Firefox, browser: firefox }
+          - { id: webkit, name: WebKit, browser: webkit }
+          - { id: suites, name: "bench, family, drawing", browser: chromium }
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -66,25 +75,31 @@ jobs:
         run: |
           # The drawing suite needs the CLI. It is not in package.json: each repository that installs this one
           # from the throw-away registry would have to publish it first.
+          if [ "${{ matrix.id }}" = suites ]; then
+            suites=(
+              --publish https://github.com/gwenjs/cli
+              --publish https://github.com/gwenjs/camera2D
+              --publish https://github.com/gwenjs/renderer-html
+              --cmd "pnpm run bench"
+              --cmd "pnpm add -D @gwenjs/camera2d@* @gwenjs/renderer-html@*"
+              --cmd "pnpm run test:family"
+              --cmd "pnpm add -D @gwenjs/cli"
+              --cmd "pnpm run test:drawing"
+            )
+          else
+            suites=(--cmd "pnpm run test:e2e --project=${{ matrix.browser }}")
+          fi
           cd "$RUNNER_TEMP"
           node "$GITHUB_WORKSPACE/.gwen-stack/scripts/stack/registry.mjs" run \
             --out "$RUNNER_TEMP/stack" --satellite "$GITHUB_WORKSPACE" \
-            --publish https://github.com/gwenjs/cli \
-            --publish https://github.com/gwenjs/camera2D \
-            --publish https://github.com/gwenjs/renderer-html \
             --cmd "pnpm build" \
-            --cmd "pnpm exec playwright install --with-deps chromium firefox webkit" \
-            --cmd "pnpm run test:e2e" \
-            --cmd "pnpm run bench" \
-            --cmd "pnpm add -D @gwenjs/camera2d@* @gwenjs/renderer-html@*" \
-            --cmd "pnpm run test:family" \
-            --cmd "pnpm add -D @gwenjs/cli" \
-            --cmd "pnpm run test:drawing"
+            --cmd "pnpm exec playwright install --with-deps ${{ matrix.browser }}" \
+            "${suites[@]}"
       - name: Upload Playwright results
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.id }}
           path: test-results
           retention-days: 3
           if-no-files-found: ignore
