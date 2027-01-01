@@ -21,6 +21,7 @@ import type { Camera, IUniform } from "three";
 import { drawWithoutCamera } from "./flat-views.js";
 import { aim, diagonalOf, trim } from "./trim.js";
 import type { ThreeRendererService } from "./types.js";
+import type { Vector } from "./vectors.js";
 import { ViewCamera } from "./view-camera.js";
 
 /** What a look puts in its rectangle. */
@@ -34,6 +35,8 @@ export interface Paint {
   /** The part of the file, in pixels, and the material of the file. None for a box of one colour. */
   readonly cut?: readonly [x: number, y: number, w: number, h: number];
   readonly picture?: ShaderMaterial;
+  /** The file when it is an SVG, whose texture grows. None with hard pixels. */
+  readonly vector?: Vector | undefined;
 }
 
 /** One look as it is drawn: a rectangle around the place of its actor. */
@@ -64,6 +67,8 @@ interface Batch {
   stale: boolean;
   /** The first corner of each picture with hard pixels. */
   readonly hard: number[];
+  /** The first corner of each SVG whose texture can grow. */
+  readonly vectors: number[];
   /** Those that the last view cut, and the corners of each one as they were. */
   readonly cuts: number[];
   readonly whole: number[];
@@ -138,16 +143,18 @@ function upload(attribute: BufferAttribute, quads: number): void {
 }
 
 /** One material for each run of quads of one file. The quads that are not drawn do not end a run. */
-function dress({ mesh, quads, hard }: Batch, plain: ShaderMaterial): void {
+function dress({ mesh, quads, hard, vectors }: Batch, plain: ShaderMaterial): void {
   mesh.geometry.clearGroups();
   mesh.material = [];
   hard.length = 0;
+  vectors.length = 0;
   let from = 0;
   const close = (to: number): void =>
     mesh.geometry.addGroup(from * 6, (to - from) * 6, mesh.material.length - 1);
   for (const [index, { shown, paint }] of quads.entries()) {
     const material = paint.picture ?? plain;
     if (shown && paint.picture !== undefined && paint.spot[4] === 1) hard.push(index * 4);
+    if (shown && paint.vector !== undefined) vectors.push(index * 4);
     if (!shown || material === mesh.material.at(-1)) continue;
     if (mesh.material.length > 0) close(index);
     from = index;
@@ -263,6 +270,9 @@ function createLooks(service: ThreeRendererService, poses: TransformReader2D): L
     foreign = !due;
     let large: number | undefined;
     for (const batch of batches.values()) {
+      if (due && camera.turn.free) {
+        for (const v of batch.vectors) batch.quads[v / 4]?.paint.vector?.see(batch, v, camera);
+      }
       if (batch.cuts.length + batch.hard.length === 0) continue;
       makeWhole(batch);
       if (due) cutToView(batch, (large ??= aim(camera)));
@@ -292,6 +302,7 @@ function createLooks(service: ThreeRendererService, poses: TransformReader2D): L
       room: 0,
       stale: true,
       hard: [],
+      vectors: [],
       cuts: [],
       whole: [],
     };

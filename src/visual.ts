@@ -20,6 +20,8 @@ import { looksOf } from "./looks.js";
 import type { Paint, Quad } from "./looks.js";
 import { pictureMaterial, told } from "./pictures.js";
 import type { ThreeRendererService } from "./types.js";
+import { vectorOf } from "./vectors.js";
+import type { Vector } from "./vectors.js";
 
 export type {
   AssetRef,
@@ -163,6 +165,9 @@ export const useImage: VisualEntry["useImage"] = (look) => {
   let url: string | undefined;
   let picture: Picture | undefined;
   let live = true;
+  /** The file that is drawn, and what it is when it is an SVG. */
+  let drawn: HTMLImageElement | undefined;
+  let vector: Vector | undefined;
 
   const ask = (image: Image["image"], write: () => void): Picture => {
     const asked = pictureOf(engine, image);
@@ -194,6 +199,12 @@ export const useImage: VisualEntry["useImage"] = (look) => {
         picture = ask(now.image, write);
       }
       const { source } = picture;
+      if (source !== drawn) {
+        vector?.release();
+        drawn = source;
+        vector = source && vectorOf(service, source);
+        vector?.hold();
+      }
       if (source === undefined) return undefined;
       const { frame = [0, 0, source.naturalWidth, source.naturalHeight], repeat } = now;
       const [w, h] = sizeOf(now, frame[2], frame[3]);
@@ -206,12 +217,14 @@ export const useImage: VisualEntry["useImage"] = (look) => {
         tone: [...rgbOf(now.tint ?? "#fff"), now.opacity ?? 1],
         spot: [x0, y0, x1, y1, hard],
         cut: frame,
-        picture: pictureMaterial(service, source),
+        picture: (vector ?? pictureMaterial(service, source)).material,
+        vector: hard === 1 ? undefined : vector,
       };
     },
   });
   onCleanup(() => {
     live = false;
+    vector?.release();
   });
   return { set };
 };

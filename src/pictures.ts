@@ -17,21 +17,33 @@ gl_FragColor = texture2D(map, (vCut.xy + at) / size) * vec4(vTone.rgb, 1.) * vTo
 /** The pictures whose failure was told: one report for each request, whatever the number of looks. */
 export const told = /* @__PURE__ */ new WeakSet<Picture>();
 
+/** What draws a file, and its texture. */
+interface FileMaterial {
+  readonly material: ShaderMaterial;
+  readonly map: Texture;
+}
+
+/** By shader, then by file. */
 const materials = /* @__PURE__ */ new WeakMap<
   ThreeRendererService,
-  Map<HTMLImageElement, ShaderMaterial>
+  Map<string, Map<HTMLImageElement, FileMaterial>>
 >();
 
-/** The files of `service`. Their textures leave the GPU when the renderer leaves the page. */
-function filesOf(service: ThreeRendererService): Map<HTMLImageElement, ShaderMaterial> {
-  const found = materials.get(service);
+/** The files that `shader` draws on `service`. Their textures leave the GPU when the renderer leaves the page. */
+function filesOf(
+  service: ThreeRendererService,
+  shader: string,
+): Map<HTMLImageElement, FileMaterial> {
+  const shaders = materials.get(service) ?? new Map<string, Map<HTMLImageElement, FileMaterial>>();
+  materials.set(service, shaders);
+  const found = shaders.get(shader);
   if (found !== undefined) return found;
-  const files = new Map<HTMLImageElement, ShaderMaterial>();
-  materials.set(service, files);
+  const files = new Map<HTMLImageElement, FileMaterial>();
+  shaders.set(shader, files);
   const unmount = service.unmount;
   service.unmount = () => {
-    for (const material of files.values()) {
-      material.uniforms.map?.value.dispose();
+    for (const { material, map } of files.values()) {
+      map.dispose();
       material.dispose();
     }
     unmount();
@@ -43,8 +55,9 @@ function filesOf(service: ThreeRendererService): Map<HTMLImageElement, ShaderMat
 export function pictureMaterial(
   service: ThreeRendererService,
   source: HTMLImageElement,
-): ShaderMaterial {
-  const files = filesOf(service);
+  shader = PICTURE,
+): FileMaterial {
+  const files = filesOf(service, shader);
   const found = files.get(source);
   if (found !== undefined) return found;
   const map = new Texture(source);
@@ -54,10 +67,11 @@ export function pictureMaterial(
   // The filter mixes the clear pixels as CSS does: with no colour.
   map.premultiplyAlpha = true;
   map.needsUpdate = true;
-  const made = lookMaterial(PICTURE, {
+  const material = lookMaterial(shader, {
     map: { value: map },
     size: { value: new Vector2(source.naturalWidth, source.naturalHeight) },
   });
+  const made = { material, map };
   files.set(source, made);
   return made;
 }

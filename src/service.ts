@@ -31,6 +31,7 @@ export function createThreeService(
   const resources = createResourceCounts((item) => void disposedAt.set(item, draws));
   const bindings = createBindings(scene, readers, resources);
   const cameras: ViewCamera[] = [];
+  const turn = { free: true };
   let canvas: HTMLCanvasElement | undefined;
   let gpu: RendererLike | undefined;
   let size: readonly [number, number, number] | undefined;
@@ -122,8 +123,9 @@ export function createThreeService(
         }
         return;
       }
+      turn.free = true;
       for (const [index, view] of views.entries()) {
-        const camera = cameras[index] ?? new ViewCamera();
+        const camera = cameras[index] ?? new ViewCamera(turn);
         cameras[index] = camera;
         camera.matrixWorldInverse.fromArray(view.viewMatrix);
         camera.matrixWorld.copy(camera.matrixWorldInverse).invert();
@@ -134,6 +136,8 @@ export function createThreeService(
         const w = box.endX(x + width) - x;
         const end = box.endY(y + height);
         const bottom = canvas.height - end;
+        camera.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        [camera.width, camera.height] = [w, end - y];
         gpu.setViewport(x, bottom, w, end - y);
         gpu.setScissor(x, bottom, w, end - y);
         camera.due = true;
