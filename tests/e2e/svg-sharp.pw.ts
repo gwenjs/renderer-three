@@ -1,0 +1,258 @@
+/** An SVG drawn by `useImage` larger than its file, or on a dense screen, is as sharp as the file (#81). */
+import { expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import type { ImageLook } from "@gwenjs/schema";
+import type { PieceProps } from "../../fixtures/app-2d-boxes/src/plugins/lab.js";
+import { add, call } from "../support/board.js";
+import { test } from "../support/display.js";
+import { png } from "../support/png.js";
+import { frames } from "../support/screen.js";
+import { textures, watchTextures } from "../support/textures.js";
+
+/** Two parts side by side: shapes on white, then one red square. Each one is 20 by 20. */
+const drawing = (w: number, h: number): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 40 20" preserveAspectRatio="none">` +
+  `<rect width="20" height="20" fill="#fff"/><path d="M0 0h10v10H0zM12 2h6v1h-6z"/><circle cx="10" cy="15" r="4" fill="#00f"/>` +
+  `<rect x="20" width="20" height="20" fill="#f00"/></svg>`;
+
+const art = (name: string) => ({ kind: "image", key: name, url: `/art/${name}` }) as const;
+/** `40x20.svg` is a file of this size. Its number, if it has one, makes it another file: `40x20-3.svg`. */
+const SVG = art("40x20.svg");
+
+test.use({ viewport: { width: 480, height: 320 } });
+
+async function start(page: Page): Promise<void> {
+  await watchTextures(page);
+  await page.route("**/art/*", (route) => {
+    const name = route.request().url().split("/").at(-1) ?? "";
+    const [, w = "1", h = "1"] = /^(\d+)x(\d+)/.exec(name) ?? [];
+    return name.includes(".svg")
+      ? route.fulfill({ contentType: "image/svg+xml", body: drawing(Number(w), Number(h)) })
+      : route.fulfill({
+          contentType: "image/png",
+          body: png(Number(w), Number(h), (x, y) => [x * 6, y * 12, 0, 255]),
+        });
+  });
+  await page.goto("http://127.0.0.1:4183/");
+  await page.waitForFunction(() => window.boardLab?.stop !== undefined);
+}
+
+const draw = async (page: Page, look: ImageLook, props: Partial<PieceProps> = {}) => {
+  await call(page, "preload", look.image.url);
+  return add(page, { images: [look], ...props });
+};
+
+/** One copy of a part of the file, drawn by the browser alone on a canvas: `scale` pixels for one of the file. */
+interface Wanted {
+  readonly url?: string;
+  readonly scale: number;
+  readonly part?: readonly [x: number, y: number, w: number, h: number];
+  readonly across?: number;
+  readonly at?: readonly [x: number, y: number];
+}
+
+/** How many pixels of the screen are not those of the file, out of all the pixels of its place. */
+async function wrong(
+  page: Page,
+  { url = SVG.url, scale, part = [0, 0, 40, 20], across = 1, at = [0, 0] }: Wanted,
+): Promise<number> {
+  const shot = (await page.screenshot()).toString("base64");
+  return page.evaluate(
+    async ({ data, url, scale, part: [x, y, w, h], across, at }) => {
+      const load = async (src: string): Promise<HTMLImageElement> => {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        return image;
+      };
+      const [screen, file] = [await load(`data:image/png;base64,${data}`), await load(url)];
+      const board = (width: number, height: number): OffscreenCanvasRenderingContext2D => {
+        const context = new OffscreenCanvas(width, height).getContext("2d");
+        if (context === null) throw new Error("no 2D context");
+        return context;
+      };
+      const whole = board(file.naturalWidth * scale, file.naturalHeight * scale);
+      whole.drawImage(file, 0, 0, whole.canvas.width, whole.canvas.height);
+      const [cw, ch] = [w * scale, h * scale];
+      const wanted = board(cw * across, ch);
+      for (let i = 0; i < across; i += 1)
+        wanted.drawImage(whole.canvas, x * scale, y * scale, cw, ch, i * cw, 0, cw, ch);
+      const seen = board(cw * across, ch);
+      const left = screen.naturalWidth / 2 + at[0] * devicePixelRatio - (cw * across) / 2;
+      const top = screen.naturalHeight / 2 + at[1] * devicePixelRatio - ch / 2;
+      seen.drawImage(screen, -left, -top);
+      const a = wanted.getImageData(0, 0, cw * across, ch).data;
+      const b = seen.getImageData(0, 0, cw * across, ch).data;
+      let bad = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        if ([0, 1, 2].some((c) => Math.abs((a[i + c] ?? 0) - (b[i + c] ?? 0)) > 32)) bad += 1;
+      }
+      return bad;
+    },
+    { data: shot, url, scale, part, across, at },
+  );
+}
+
+for (const density of [1, 2]) {
+  test.describe(`density ${density}`, () => {
+    test.use({ deviceScaleFactor: density });
+
+    test("an SVG is as sharp as its file at 1, 2 and 4 times its size, by its look, its actor or the zoom", async ({
+      page,
+    }) => {
+      await start(page);
+      const found: Record<string, number> = {};
+      for (const times of [1, 2, 4]) {
+        const scale = times * density;
+        const ways = {
+          look: [{ image: SVG, w: 40 * times, h: 20 * times }, {}, 1],
+          actor: [{ image: SVG }, { scale: [times, times] }, 1],
+          zoom: [{ image: SVG }, {}, times],
+        } as const;
+        for (const [way, [look, props, zoom]] of Object.entries(ways)) {
+          await call(page, "look", 0, zoom);
+          const id = await draw(page, look, props);
+          found[`${way} ${times}`] = await wrong(page, { scale });
+          await call(page, "remove", id);
+        }
+      }
+      expect(found).toEqual(Object.fromEntries(Object.keys(found).map((name) => [name, 0])));
+    });
+
+    test("a part and the copies of a part are as sharp as the file, and show nothing of the part beside", async ({
+      page,
+    }) => {
+      await start(page);
+      const part = [0, 0, 20, 20] as const;
+      await draw(page, { image: SVG, frame: part, w: 80, h: 80 });
+      expect(await wrong(page, { scale: 4 * density, part }), "a part").toBe(0);
+      const look = { image: SVG, frame: part, repeat: [40, 40], w: 160, h: 40 } as const;
+      await draw(page, look, { at: [0, 100] });
+      const copies = { scale: 2 * density, part, across: 4, at: [0, 100] } as const;
+      expect(await wrong(page, copies), "its copies").toBe(0);
+      // Between two steps, and turned: no pixel of the red part.
+      await draw(page, { image: SVG, frame: part, w: 54, h: 54 }, { at: [-180, 0], turn: 0.3 });
+      await draw(page, { image: SVG, frame: part, w: 13, h: 13 }, { at: [180, 0], turn: 0.3 });
+      const red = await page.screenshot().then((shot) =>
+        page.evaluate(async (data) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${data}`;
+          await image.decode();
+          const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+          context?.drawImage(image, 0, 0);
+          const pixels = context?.getImageData(0, 0, image.width, image.height).data ?? [];
+          let count = 0;
+          for (let i = 0; i < pixels.length; i += 4)
+            if ((pixels[i] ?? 0) > (pixels[i + 1] ?? 0) + 40) count += 1;
+          return count;
+        }, shot.toString("base64")),
+      );
+      expect(red).toBe(0);
+    });
+  });
+}
+
+test("a small look beside a large one of the same file keeps the pixels of the file", async ({
+  page,
+}) => {
+  await start(page);
+  await draw(page, { image: SVG, w: 320, h: 160 });
+  await draw(page, { image: SVG }, { at: [0, 120] });
+  await frames(page, 3);
+  expect((await textures(page))[0]).toMatchObject({ w: 320, levels: 4 });
+  expect(await wrong(page, { scale: 1, at: [0, 120] })).toBe(0);
+  expect(await wrong(page, { scale: 8 })).toBe(0);
+});
+
+test("the texture grows when the screen asks for it, up to 1024 pixels, and a larger file keeps its size", async ({
+  page,
+}) => {
+  await start(page);
+  const sizes = async (): Promise<string[]> =>
+    (await textures(page)).map(({ w, h, levels }) => `${w}x${h} ${levels}`);
+  const id = await draw(page, { image: SVG });
+  expect(await sizes()).toEqual(["40x20 1"]);
+  await call(page, "look", 0, 1.5);
+  expect(await sizes(), "zoom 1.5").toEqual(["80x40 2"]);
+  await call(page, "look", 0, 1);
+  expect(await sizes(), "it never gets smaller").toEqual(["80x40 2"]);
+  await call(page, "look", 0, 500);
+  expect(await sizes(), "zoom 500").toEqual(["640x320 5"]);
+  await call(page, "remove", id);
+  await call(page, "look", 0, 1);
+  await draw(page, { image: art("2000x1000.svg"), w: 4000, h: 2000 });
+  await draw(page, { image: art("600x300.svg"), w: 4000, h: 2000 });
+  expect((await sizes()).filter((size) => /^(2000|600)/.test(size)).sort()).toEqual([
+    "2000x1000 1",
+    "600x300 1",
+  ]);
+});
+
+test("an SVG out of the view does not grow, and grows when it comes in", async ({ page }) => {
+  await start(page);
+  await draw(page, { image: SVG, w: 320, h: 160 }, { at: [500, 0] });
+  expect((await textures(page)).map(({ w }) => w)).not.toContain(320);
+  await call(page, "look", 500);
+  expect((await textures(page)).map(({ w }) => w)).toEqual([320]);
+});
+
+test("of ten files that grow together, one grows in each picture of the game", async ({ page }) => {
+  await start(page);
+  const files = Array.from({ length: 10 }, (_, i) => art(`40x20-${i}.svg`));
+  for (const image of files) await draw(page, { image }, { at: [0, 0] });
+  await call(page, "look", 0, 4);
+  await frames(page, 12);
+  const grown = await page.evaluate(() => window.textures?.made.filter(({ w }) => w === 160) ?? []);
+  expect(grown).toHaveLength(10);
+  expect(new Set(grown.map(({ frame }) => frame)).size).toBe(10);
+});
+
+test("all the SVG of a game take at most 64 MiB, and the last look of a file gives its memory back", async ({
+  page,
+}) => {
+  await start(page);
+  const ids: number[] = [];
+  for (let i = 0; i < 14; i += 1)
+    ids.push(await draw(page, { image: art(`64x64-${i}.svg`), w: 1024, h: 1024 }));
+  await frames(page, 20);
+  const bytes = async (): Promise<number> =>
+    (await textures(page)).reduce((sum, { w, h, levels }) => {
+      for (let i = 0; i < levels; i += 1) sum += (w >> i) * (h >> i) * 4;
+      return sum;
+    }, 0);
+  const all = await bytes();
+  expect(all).toBeLessThanOrEqual(64 * 2 ** 20 + 14 * 64 * 64 * 4);
+  expect(all).toBeGreaterThan(56 * 2 ** 20);
+  for (const id of ids.slice(1)) await call(page, "remove", id);
+  await frames(page, 3);
+  expect((await textures(page)).filter(({ w }) => w > 64)).toHaveLength(1);
+  // The place is free again: another file grows.
+  await draw(page, { image: art("128x128.svg"), w: 1024, h: 1024 });
+  expect((await textures(page)).filter(({ w }) => w === 1024)).toHaveLength(2);
+});
+
+test("a PNG never grows, and makes no canvas", async ({ page }) => {
+  await start(page);
+  await draw(page, { image: art("40x20.png"), w: 320, h: 160 });
+  const before = await page.evaluate(() => window.textures?.canvases);
+  await call(page, "look", 0, 4);
+  await frames(page, 5);
+  expect((await textures(page)).map(({ w, levels }) => [w, levels])).toEqual([[40, 1]]);
+  expect(await page.evaluate(() => window.textures?.canvases)).toBe(before);
+  // The same look with an SVG makes some: this test sees them.
+  await draw(page, { image: SVG, w: 320, h: 160 });
+  expect(await page.evaluate(() => window.textures?.canvases)).toBeGreaterThan(before ?? 0);
+});
+
+test("with pixelated, an SVG keeps the pixels of its file, also beside a look that grows", async ({
+  page,
+}) => {
+  await start(page);
+  await draw(page, { image: SVG, w: 320, h: 160, pixelated: true });
+  await frames(page, 3);
+  expect((await textures(page)).map(({ w }) => w)).toEqual([40]);
+  const clip = { x: 80, y: 80, width: 320, height: 160 };
+  const before = await page.screenshot({ clip });
+  await draw(page, { image: SVG, w: 80, h: 40 }, { at: [0, 120] });
+  expect((await page.screenshot({ clip })).equals(before)).toBe(true);
+});

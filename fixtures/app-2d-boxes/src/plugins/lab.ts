@@ -38,7 +38,7 @@ export interface BoardLab {
   /** Where gwen put the last actor with a speed, for the last picture: between its two last steps. */
   place(): number;
   /** Points a camera at (x, 0). `null`: the game has no camera. */
-  look(x: number | null): void;
+  look(x: number | null, zoom?: number): void;
   /** Splits the screen in two viewports, `main` and `right`: at half its width, or at this part of it. */
   split(at?: number, down?: boolean): void;
   /** Points a camera at (0, 0) in each of these viewports. The other ones have none. */
@@ -63,17 +63,17 @@ export default definePlugin(() => ({
   name: "board:lab",
   setup(engine) {
     const cameras = engine.inject("cameraManager");
-    const point = (viewportId: string, x: number): void =>
+    const point = (viewportId: string, x: number, zoom = 1): void =>
       cameras.set(viewportId, {
         worldTransform: { position: { x, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } },
-        projection: { type: "orthographic", zoom: 1, near: -1000, far: 1000 },
+        projection: { type: "orthographic", zoom, near: -1000, far: 1000 },
         viewportId,
         active: true,
         priority: 0,
       });
-    lab.look = (x) => {
+    lab.look = (x, zoom) => {
       cameras.clearFrame();
-      if (x !== null) point("main", x);
+      if (x !== null) point("main", x, zoom);
     };
     lab.film = (ids) => {
       cameras.clearFrame();
