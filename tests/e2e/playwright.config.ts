@@ -46,10 +46,10 @@ export default defineConfig({
   projects: [
     { name: "chromium", testIgnore: LEVELS, use: chromium },
     { name: "chromium-levels", testMatch: LEVELS, use: chromium },
-    // What each browser does its own way: the size of an SVG that says none, and the shader of the maps.
+    // What each browser does its own way: an SVG, and the shader of the maps.
     ...(["firefox", "webkit"] as const).map((browserName) => ({
       name: browserName,
-      testMatch: ["svg-size", "tiles", "scenery"].map((name) => `**/${name}.pw.ts`),
+      testMatch: ["svg-*", "tiles", "scenery"].map((name) => `**/${name}.pw.ts`),
       use: { browserName },
     })),
   ],

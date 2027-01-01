@@ -44,7 +44,7 @@ export interface BoardLab {
   /** Points a camera at (0, 0) in each of these viewports. The other ones have none. */
   film(viewports: readonly string[]): void;
   /** Adds a small viewport with a camera, over the top right corner of `main`: 256 by 144. */
-  minimap(): void;
+  minimap(zoom?: number): void;
   push(scene: "menu" | "cave"): Promise<{ readonly ok: boolean }>;
   back(): Promise<{ readonly ok: boolean }>;
   stop(): Promise<void>;
@@ -90,9 +90,9 @@ export default definePlugin(() => ({
           : { x: at, y: 0, width: 1 - at, height: 1 },
       );
     };
-    lab.minimap = () => {
+    lab.minimap = (zoom) => {
       engine.inject("viewportManager").set("mini", { x: 0.8, y: 0, width: 0.2, height: 0.2 });
-      point("mini", 0);
+      point("mini", 0, zoom);
     };
     if (location.search !== "?bare") lab.look(0);
     window.boardLab = lab;

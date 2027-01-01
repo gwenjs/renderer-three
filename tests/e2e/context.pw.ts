@@ -1,26 +1,7 @@
 /** The browser takes the graphics context away, then gives it back (#74). */
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
 import { call, mapOf, open } from "../support/level.js";
-import { colours, frames } from "../support/screen.js";
-
-/** Lose the context of the canvas, and wait until the game draws on the new one. */
-async function lose(page: Page): Promise<void> {
-  await page.locator("canvas").evaluate(async (canvas: HTMLCanvasElement) => {
-    const tool = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
-    if (!tool) throw new Error("no WEBGL_lose_context");
-    const heard = (name: string) =>
-      new Promise((done) => canvas.addEventListener(name, done, { once: true }));
-    const lost = heard("webglcontextlost");
-    tool.loseContext();
-    await lost;
-    const restored = heard("webglcontextrestored");
-    // The browser refuses it until the event is over.
-    setTimeout(() => tool.restoreContext());
-    await restored;
-  });
-  await frames(page);
-}
+import { colours, lose } from "../support/screen.js";
 
 test.use({ viewport: { width: 400, height: 200 } });
 

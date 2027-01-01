@@ -41,6 +41,24 @@ export async function frames(page: Page, n = 3): Promise<void> {
   }, n);
 }
 
+/** Lose the context of the canvas, and wait until the game draws on the new one. */
+export async function lose(page: Page): Promise<void> {
+  await page.locator("canvas").evaluate(async (canvas: HTMLCanvasElement) => {
+    const tool = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+    if (!tool) throw new Error("no WEBGL_lose_context");
+    const heard = (name: string) =>
+      new Promise((done) => canvas.addEventListener(name, done, { once: true }));
+    const lost = heard("webglcontextlost");
+    tool.loseContext();
+    await lost;
+    const restored = heard("webglcontextrestored");
+    // The browser refuses it until the event is over.
+    setTimeout(() => tool.restoreContext());
+    await restored;
+  });
+  await frames(page);
+}
+
 /**
  * How much of a box a scroll bar takes in this browser, in CSS pixels. A test of scroll bars proves nothing
  * where it is 0. This is so on a Mac, which draws them over the page: there, a rule gives them a width.
