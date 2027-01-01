@@ -2,10 +2,11 @@
  * An SVG file that says no size, drawn by `useImage` in a built game: it is whole, and it has one size in every
  * browser. The size is written by `pictureOf` of `@gwenjs/renderer-core` (gwenjs/gwen#2380).
  */
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { ImageLook } from "@gwenjs/schema";
 import { BACK, add, call } from "../support/board.js";
+import { test } from "../support/display.js";
 import { png } from "../support/png.js";
 import type { Pixel } from "../support/png.js";
 import { colours, extent } from "../support/screen.js";

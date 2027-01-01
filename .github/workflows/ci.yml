@@ -24,9 +24,9 @@ jobs:
     name: conformance
     uses: gwenjs/gwen/.github/workflows/plugin-conformance.yml@v1-alpha
 
-  # Decision 12: the Chromium lines of this repo run here, on a built fixture game.
+  # Decision 12: the browser lines of this repo run here, on a built fixture game.
   e2e:
-    name: Chromium (Playwright)
+    name: Browsers (Playwright)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -62,7 +62,7 @@ jobs:
           repository: gwenjs/gwen
           run-id: ${{ steps.stack-run.outputs.run-id }}
           github-token: ${{ github.token }}
-      - name: Install the stack, build, run the Chromium specs
+      - name: Install the stack, build, run the browser specs
         run: |
           # The drawing suite needs the CLI. It is not in package.json: each repository that installs this one
           # from the throw-away registry would have to publish it first.
@@ -73,7 +73,7 @@ jobs:
             --publish https://github.com/gwenjs/camera2D \
             --publish https://github.com/gwenjs/renderer-html \
             --cmd "pnpm build" \
-            --cmd "pnpm exec playwright install --with-deps chromium" \
+            --cmd "pnpm exec playwright install --with-deps chromium firefox webkit" \
             --cmd "pnpm run test:e2e" \
             --cmd "pnpm run bench" \
             --cmd "pnpm add -D @gwenjs/camera2d@* @gwenjs/renderer-html@*" \
