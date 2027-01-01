@@ -3,11 +3,14 @@ import type { BuildTilemapPhysicsChunksInput } from "@gwenjs/physics2d/tilemap";
 import type { BackdropStyle, SceneryLook, TilesLook } from "@gwenjs/renderer-three/backdrop";
 import type { BoxLook, ImageLook } from "@gwenjs/renderer-three/visual";
 import {
+  DoubleSide,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   OrthographicCamera,
   PlaneGeometry,
+  ShaderMaterial,
+  TextureLoader,
   WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
@@ -69,6 +72,10 @@ export interface BackdropLab {
   twin(first: boolean): void;
   /** How many pixels of the second canvas are not those of the first. */
   apart(): number;
+  /** Draws one picture over the whole view with three.js alone: the least that a picture costs. */
+  plain(url: string): Promise<void>;
+  /** The camera moves at each frame from now on. A map of 40 rows fills a view of 720 pixels. */
+  drift(): void;
   /** No viewport has a camera. */
   blind(): void;
   /** Two viewports, `main` and `right`, half of the screen each. */
@@ -91,7 +98,8 @@ declare global {
   }
 }
 
-export const lab: Partial<BackdropLab> = {};
+/** `step` runs at each frame. */
+export const lab: Partial<BackdropLab> & { step?: () => void } = {};
 
 /** Hands the lab to the spec, and points a flat camera at (0, 0). */
 export default definePlugin(() => ({
@@ -196,6 +204,23 @@ export default definePlugin(() => ({
         const pixels = read(other.domElement);
         return read(first).filter((pixel, i) => pixel !== pixels[i]).length;
       };
+    };
+    lab.plain = async (url) => {
+      const plain = new ShaderMaterial({
+        uniforms: { map: { value: await new TextureLoader().loadAsync(url) } },
+        vertexShader:
+          "varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+        fragmentShader:
+          "uniform sampler2D map; varying vec2 at; void main() { gl_FragColor = texture2D(map, at); }",
+        transparent: true,
+        depthTest: false,
+        side: DoubleSide,
+      });
+      engine.inject("renderer:three").scene.add(new Mesh(new PlaneGeometry(4000, 4000), plain));
+    };
+    let frame = 0;
+    lab.drift = () => {
+      lab.step = () => lab.look?.(Math.sin((frame += 1) / 30) * 40, 0, 1.2);
     };
     lab.blind = () => cameras.clearFrame();
     lab.split = () => {
