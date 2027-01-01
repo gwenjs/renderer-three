@@ -732,12 +732,14 @@
   },
   "./backdrop": {
     "values": [
+      "useScenery",
       "useTiles"
     ],
     "types": [
       "AssetRef",
       "BackdropHandle",
       "BackdropStyle",
+      "SceneryLook",
       "TileGrid",
       "TilesHandle",
       "TilesLook"

@@ -33,7 +33,7 @@ export const Hero = defineActor("Hero", () => {
 });
 ```
 
-y goes down, one unit is one CSS pixel at zoom 1, and the anchor is the point of the box put on the actor. See [the visual entry](./../api/index.md#the-visual-entry).
+y goes down, one unit is one CSS pixel at zoom 1, and the anchor is the point of the box put on the actor. See [the visual entry](./../api/index.md#the-visual-entry). `#gwen/backdrop` is linked in the same way, for the tiles and the scenery of a level: see [the backdrop entry](./../api/index.md#the-backdrop-entry).
 
 ## Draw a picture
 

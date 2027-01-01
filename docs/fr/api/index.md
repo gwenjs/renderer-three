@@ -156,32 +156,35 @@ Une boîte ou une image suit l'acteur : place, rotation et échelle. Sans transf
 
 ## L'entrée des décors {#l-entree-des-decors}
 
-`@gwenjs/renderer-three/backdrop` dessine le niveau : `useTiles({ grid, image })` dessine une carte de tuiles. Appelez-la dans une scène, un système ou un acteur : ailleurs dans votre jeu, elle lève une erreur avec son nom. La carte tient au monde : elle ne suit pas l'acteur qui l'a faite. Elle part avec son propriétaire, et elle est cachée pendant qu'il dort ou attend dans un pool.
+`@gwenjs/renderer-three/backdrop` dessine le niveau : `useTiles({ grid, image })` dessine une carte de tuiles, et `useScenery({ image })` une image, comme un ciel ou une colline. Appelez-les dans une scène, un système ou un acteur : ailleurs dans votre jeu, elles lèvent une erreur avec leur nom. Une carte ou une image tient au monde : elle ne suit pas l'acteur qui l'a faite. Elle part avec son propriétaire, et elle est cachée pendant qu'il dort ou attend dans un pool.
 
 ```ts
 import { defineScene, onPreload } from "@gwenjs/core/scene";
-import { useTiles } from "@gwenjs/renderer-three/backdrop";
+import { useScenery, useTiles } from "@gwenjs/renderer-three/backdrop";
 import { preloadImage } from "@gwenjs/renderer-three/visual";
 import type { AssetRef } from "@gwenjs/renderer-three/visual";
 
 /** Tiles of 16 by 16 pixels, side by side. */
 const sheet: AssetRef<"image"> = { kind: "image", key: "tiles", url: "/tiles.png" };
+const hills: AssetRef<"image"> = { kind: "image", key: "hills", url: "/hills.png" };
 /** Row after row. 0 is no tile, 1 is the first tile of the picture. */
 const grid = { tiles: [0, 0, 0, 2, 1, 1, 1, 1], mapWidthTiles: 4, mapHeightTiles: 2 };
 
 export const Meadow = defineScene("meadow", () => {
   onPreload(() => preloadImage(sheet));
+  useScenery({ image: hills, repeat: "x", parallax: [0.5, 1], order: -1 });
   useTiles({ grid, image: sheet, at: [-32, 0], pixelated: true });
 });
 ```
 
-- `at` est le coin en haut à gauche, en unités du monde. `grid` est lue à l'appel.
+- `at` est le coin en haut à gauche, en unités du monde. `grid` est lue à l'appel. L'objet donné à `buildTilemapPhysicsChunks` de `@gwenjs/physics2d` est une `grid` : donnez la même place à `at` et à l'`origin` des collisions.
+- Une image de décor a la taille de son fichier, une unité pour un pixel. `repeat` la dessine encore et encore, sans fin : sur `"x"`, sur `"y"` ou sur `"both"`.
 - `parallax: [0.5, 0.5]` bouge deux fois moins vite que la caméra, et `[0, 0]` reste fixe à l'écran. Pour aligner une couche sur le niveau quand la caméra est en `c` : `at = -c * (1 - parallax)`.
-- `front: true` dessine la carte devant tous les dessins de [l'entrée visual](#l-entree-visual), et non derrière. `order` compte parmi les cartes du même côté.
+- `front: true` la dessine devant tous les dessins de [l'entrée visual](#l-entree-visual), et non derrière. `order` compte parmi les cartes et les images de décor du même côté.
 - `set` change `at`, `parallax`, `order`, `opacity` et `visible`. Rien n'est dessiné avant l'arrivée de l'image ; ce que `set` a donné avant est gardé.
-- Une carte est un seul appel de dessin, quelle que soit sa taille. Un objet opaque de votre jeu est dessiné avant toutes les cartes de tuiles : sans `transparent: true` sur son matériau, il est derrière elles.
+- Une carte est un seul appel de dessin, quelle que soit sa taille, et une image avec `repeat` aussi. Un objet opaque de votre jeu est dessiné avant elles toutes : sans `transparent: true` sur son matériau, il est derrière elles.
 - En développement, une carte fausse lève [`RENDERER:TILES_INVALID`](./errors.md), ou l'envoie une fois sur `engine.errors` quand c'est son image qui montre la faute. En production, les tuiles fausses sont vides. Une carte contient au plus autant de tuiles que le carré du plus grand côté d'une texture : 4 millions sur toute carte graphique. Au-dessus, rien n'est dessiné et `RENDERER:TILES_INVALID` arrive sur `engine.errors`, en production aussi.
 
 ## Module
 
-`@gwenjs/renderer-three/module` exporte le module en `default`. `rendererThree({ ... })` dans `modules` de `gwen.config.ts` ajoute `ThreeRendererPlugin` à l'application avec ces options, et importe `useThree` et `useThreeObject` automatiquement. Il implémente aussi `#gwen/visual` avec [l'entrée visual](#l-entree-visual) : voir [Jeu 2D sur three.js](./../guide/2d-game.md).
+`@gwenjs/renderer-three/module` exporte le module en `default`. `rendererThree({ ... })` dans `modules` de `gwen.config.ts` ajoute `ThreeRendererPlugin` à l'application avec ces options, et importe `useThree` et `useThreeObject` automatiquement. Il implémente aussi `#gwen/visual` avec [l'entrée visual](#l-entree-visual) et `#gwen/backdrop` avec [l'entrée des décors](#l-entree-des-decors) : voir [Jeu 2D sur three.js](./../guide/2d-game.md).

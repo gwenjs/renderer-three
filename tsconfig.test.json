@@ -5,6 +5,7 @@
     "rootDir": ".",
     "types": ["node", "@gwenjs/vite/virtual"],
     "paths": {
+      "#gwen/backdrop": ["./src/backdrop.ts"],
       "#gwen/visual": ["./src/visual.ts"],
       "@gwenjs/renderer-three": ["./src/index.ts"],
       "@gwenjs/renderer-three/backdrop": ["./src/backdrop.ts"],
