@@ -184,6 +184,7 @@ export const Meadow = defineScene("meadow", () => {
 - `set` changes `at`, `parallax`, `order`, `opacity` and `visible`. Nothing is drawn before the picture is there; what `set` gave before is kept.
 - A map is one draw call, whatever its size, and so is a picture with `repeat`. An opaque object of your game is drawn before all of them: with no `transparent: true` on its material, it is behind them all.
 - In development, a wrong map throws [`RENDERER:TILES_INVALID`](./errors.md), or sends it once to `engine.errors` when its picture shows the fault. In production the wrong tiles are empty. A map holds as many tiles as the square of the largest side of a texture: 4 million on any card. Above it, nothing is drawn and `RENDERER:TILES_INVALID` comes on `engine.errors`, in production too.
+- `pixelated: true` keeps hard pixels. With a flat camera that does not turn, each column and each row of the screen shows one column and one row of the picture. This is measured at the zooms 1.5, 2.3 and 2.5, with a camera at a multiple of 1/8 or 1/10 of a unit, and with one on whole units up to 263,000 units from `(0, 0)` for a map and 1,000,000 for a picture with `repeat`. At any other place a column can be cut in two, but it is rare: 1 view of 360.
 
 ## Module
 

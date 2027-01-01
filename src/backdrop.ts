@@ -46,15 +46,23 @@ export type {
 } from "@gwenjs/schema";
 
 /**
+ * In texels. When the centre of a pixel is on the line between two texels, or two tiles, a graphics card rounds it to
+ * one side or the other along one column of the screen. This puts all the column on one side. Measured on the software
+ * card of Mesa: .0001 is not enough, .0003 is. A camera can still put a centre on the line that is moved: it is rare.
+ */
+const SHIFT = ".001";
+/**
  * One rectangle of `cells` pieces, each of the size `tile`: the tiles of a map, or a picture. It is cut
  * to what an orthographic camera sees: on a larger one a graphics card rounds more, and cuts a line of
  * texels in two (the software card of the CI does not). An `endless` axis is as long as what any camera
  * sees: the box of the points where the edges of its view cross the plane of the level.
  * `cameraPosition` is of the camera that draws: one a viewport.
+ * `cell` counts from `first`, the first piece in the view: `SHIFT` is under the last digit of a large number. `max`
+ * changes no value: without it the compiler of Mesa adds `SHIFT` to the large `low` first, and it is lost.
  * `edge` is the same for all the pixels: a card without a GPU would pay for it at each one.
  */
 const VERTEX = `uniform vec2 at, rest, tile, cells, endless, size; uniform sampler2D map;
-varying vec2 cell; flat varying vec2 edge;
+varying vec2 cell; flat varying vec2 edge, first;
 void main() { edge = min(.5 * size / vec2(textureSize(map, 0)), .5 * tile);
 vec2 start = at + cameraPosition.xy * rest, low = vec2(0.), end = cells * tile, high = end;
 bool ortho = projectionMatrix[3][3] == 1.; if (ortho || endless != vec2(0.)) {
@@ -64,8 +72,8 @@ for (int i = 0; i < 8; i++) for (int k = 1; k < 8; k *= 2) { vec3 a = ends[i], b
 vec2 p = mix(a, b, a.z / (a.z - b.z)).xy - start; least = min(least, p); most = max(most, p); }
 if (ortho) { low = clamp(least, low, end); high = clamp(most, vec2(0.), end); }
 low = mix(low, least, endless); high = mix(high, most, endless); }
-vec2 place = mix(low, high, position.xy); cell = place / tile;
-gl_Position = projectionMatrix * viewMatrix * vec4(start + place, 0., 1.); }`;
+first = floor(low / tile); vec2 zero = first * tile; cell = (mix(max(low - zero, 0.), max(high - zero, 0.), position.xy) + ${SHIFT}) / tile;
+gl_Position = projectionMatrix * viewMatrix * vec4(start + mix(low, high, position.xy), 0., 1.); }`;
 
 /**
  * `from` is the place of the piece in the picture, which is read inside of the piece only: not even
@@ -75,10 +83,10 @@ gl_Position = projectionMatrix * viewMatrix * vec4(start + place, 0., 1.); }`;
 const fragment = (
   from: string,
 ): string => `precision highp usampler2D; uniform sampler2D map; uniform usampler2D tiles;
-uniform vec2 size, tile, cells, endless; uniform float opacity, hard; varying vec2 cell; flat varying vec2 edge;
-void main() { vec2 place = mix(clamp(floor(cell), vec2(0.), cells - 1.), floor(cell), endless); ${from}
+uniform vec2 size, tile, cells, endless; uniform float opacity, hard; varying vec2 cell; flat varying vec2 edge, first;
+void main() { vec2 place = mix(clamp(floor(cell), -first, cells - 1. - first), floor(cell), endless); ${from}
 vec2 inside = clamp(cell - place, 0., 1.) * tile;
-inside = mix(clamp(inside, edge, tile - edge), min(floor(inside), tile - 1.) + .5, hard);
+inside = mix(clamp(inside - ${SHIFT}, edge, tile - edge), min(floor(inside), tile - 1.) + .5, hard);
 gl_FragColor = texture2D(map, (from + inside) / size) * opacity; }`;
 
 /** What a texel says when the map has no tile there. */
@@ -89,9 +97,9 @@ const NONE = 65535;
  */
 const TILES = /* @__PURE__ */ fragment(`
 #ifdef LONG
-int i = int(place.y) * int(cells.x) + int(place.x); int side = textureSize(tiles, 0).x; ivec2 spot = ivec2(i % side, i / side);
+ivec2 whole = ivec2(place + first); int i = whole.y * int(cells.x) + whole.x; int side = textureSize(tiles, 0).x; ivec2 spot = ivec2(i % side, i / side);
 #else
-ivec2 spot = ivec2(place);
+ivec2 spot = ivec2(place + first);
 #endif
 uvec2 piece = texelFetch(tiles, spot, 0).rg; if (piece.x == ${NONE}u) discard; vec2 from = vec2(piece) * tile;`);
 

@@ -62,6 +62,23 @@ for (const density of [1, 1.5]) {
   });
 }
 
+for (const [width, height] of [
+  [640, 400],
+  [1280, 720],
+  [1366, 768],
+  [1920, 1080],
+] as const) {
+  test(`no column and no row of a pixelated map is cut in a window of ${width} x ${height} at the zooms 1.5, 2.3 and 2.5`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    const look = { ...MAP, pixelated: true };
+    await call(page, "add", { tiles: [look] });
+    for (const zoom of [1.5, 2.3, 2.5]) expect(await see(page, look, { zoom })).toEqual([]);
+  });
+}
+
 test("a tile is the one of the data with any size of tile and of sheet, 0 is no tile, and a side of 1 is drawn", async ({
   page,
 }) => {
@@ -235,7 +252,7 @@ test("a map wider than the largest side of a texture has the right tile at both 
   // The texture is a square: its rows change every `side` tiles, so the view holds one at 50 tiles or less.
   const side = Math.ceil(Math.sqrt(columns * 3));
   for (const column of [0, side, side * 2, Math.floor(columns / 2), columns])
-    for (const zoom of [1, 1.5])
+    for (const zoom of [1, 1.5, 2.3, 2.5])
       expect(await see(page, look, { x: column * 16, y: 24, zoom })).toEqual([]);
 });
 
