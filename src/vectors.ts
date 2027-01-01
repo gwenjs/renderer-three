@@ -18,7 +18,7 @@ const KEPT = 120;
  * The texture of an SVG has one level for each step, each one drawn from the file: the last one is the file as it
  * is. A pixel reads the level of its own size, so a small look beside a large one does not change. No level mixes
  * two parts of the file, as the ones that a card makes do. Hard pixels are those of the file. The side that shows
- * the file larger picks the level: along the other one, a pixel takes up to 8 places, to skip no texel. A texel is
+ * the file larger picks the level: along the other one, a pixel takes up to 8 places, for 16 texels. A texel is
  * more than one pixel of the file when three.js shrinks it to the limit of the GPU.
  */
 const SVG = `uniform sampler2D map; uniform vec2 size;
@@ -55,8 +55,8 @@ export interface Corners {
 /** The SVG of one renderer, and the bytes that they took. */
 interface Files {
   readonly known: Map<HTMLImageElement, Vector>;
-  /** What gives back the texture of each file that no look draws, and for how many pictures it still has it. */
-  readonly left: Map<() => void, number>;
+  /** The files that no look reads over their size, the first one left first, by what gives their texture back. */
+  readonly left: Map<() => void, { readonly size: number; pictures: number }>;
   bytes: number;
 }
 const files = /* @__PURE__ */ new WeakMap<ThreeRendererService, Files>();
@@ -102,13 +102,13 @@ function scaleOf({ place, spot, cut }: Corners, v: number, camera: ViewCamera): 
   if (y0 > d0 && y1 > d1 && y2 > d2 && y3 > d3) return 0;
   if (-y0 > d0 && -y1 > d1 && -y2 > d2 && -y3 > d3) return 0;
   if (!(Math.min(d0, d1, d2, d3) > 0)) return Number.POSITIVE_INFINITY;
+  const [ax, ay, ad, bx, by, bd] = [x1 - x0, y1 - y0, d1 - d0, x2 - x0, y2 - y0, d2 - d0];
   let [across, down] = [0, 0];
   for (let i = 0; i < 12; i += 3) {
-    const [x = 0, y = 0, d = 0] = clip.subarray(i);
-    const speed = (ex: number, ey: number, ed: number): number =>
-      Math.hypot((ex * d - x * ed) * camera.width, (ey * d - y * ed) * camera.height) / (2 * d * d);
-    across = Math.max(across, speed(x1 - x0, y1 - y0, d1 - d0));
-    down = Math.max(down, speed(x2 - x0, y2 - y0, d2 - d0));
+    const [x, y, d] = [clip[i] ?? 0, clip[i + 1] ?? 0, clip[i + 2] ?? 0];
+    const [w, h] = [camera.width / (2 * d * d), camera.height / (2 * d * d)];
+    across = Math.max(across, Math.hypot((ax * d - x * ad) * w, (ay * d - y * ad) * h));
+    down = Math.max(down, Math.hypot((bx * d - x * bd) * w, (by * d - y * bd) * h));
   }
   return Math.max(
     across / Math.abs((spot.getX(v + 1) - spot.getX(v)) * cut.getZ(v)),
@@ -161,7 +161,7 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
     },
     release() {
       looks -= 1;
-      if (looks === 0 && scale > 1) all.left.set(leave, KEPT);
+      if (looks === 0 && scale > 1) all.left.set(leave, { size: bytes(scale), pictures: KEPT });
     },
     see(corners, v, camera) {
       if (!camera.turn.free || scale * 2 * Math.max(w, h) > MOST_SIDE) return;
@@ -169,9 +169,13 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
       const wanted = scaleOf(corners, v, camera) / ROOM;
       let next = scale;
       while (next < wanted && next * 2 * Math.max(w, h) <= MOST_SIDE) next *= 2;
-      const over = (): boolean => all.bytes - bytes(scale) + bytes(next) > MOST_BYTES;
-      if (over()) for (const give of all.left.keys()) give();
-      while (next > scale && over()) next /= 2;
+      const over = (given: number): boolean =>
+        all.bytes - given - bytes(scale) + bytes(next) > MOST_BYTES;
+      let most = 0;
+      for (const { size } of all.left.values()) most += size;
+      while (next > scale && over(most)) next /= 2;
+      // Only as many as it takes, and none when the place would still be missing.
+      for (const give of all.left.keys()) if (over(0)) give();
       if (next === scale) return;
       camera.turn.free = false;
       resize(next);
@@ -187,10 +191,7 @@ function filesOf(service: ThreeRendererService): Files {
   files.set(service, all);
   const { renderViews } = service;
   service.renderViews = (...given) => {
-    for (const [give, pictures] of all.left) {
-      if (pictures > 1) all.left.set(give, pictures - 1);
-      else give();
-    }
+    for (const [give, file] of all.left) if ((file.pictures -= 1) < 1) give();
     renderViews(...given);
   };
   return all;
