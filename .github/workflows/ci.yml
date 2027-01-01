@@ -25,7 +25,7 @@ jobs:
     uses: gwenjs/gwen/.github/workflows/plugin-conformance.yml@v1-alpha
 
   # Decision 12: the browser lines of this repo run here, on a built fixture game.
-  # A job for each browser, and one for the three other suites: together they came too near to the 15 minutes.
+  # A job for each browser, two for Chromium, and one for the three other suites: together they came too near to the 15 minutes.
   e2e:
     name: Browsers (${{ matrix.name }})
     strategy:
@@ -33,6 +33,7 @@ jobs:
       matrix:
         include:
           - { id: chromium, name: Chromium, browser: chromium }
+          - { id: chromium-levels, name: "Chromium, maps and scenery", browser: chromium }
           - { id: firefox, name: Firefox, browser: firefox }
           - { id: webkit, name: WebKit, browser: webkit }
           - { id: suites, name: "bench, family, drawing", browser: chromium }
@@ -73,7 +74,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: Install the stack, build, run the browser specs
         run: |
-          # The drawing suite needs the CLI. It is not in package.json: each repository that installs this one
+          # The drawing and the backdrop suites need the CLI. It is not in package.json: each repository that installs this one
           # from the throw-away registry would have to publish it first.
           if [ "${{ matrix.id }}" = suites ]; then
             suites=(
@@ -87,7 +88,15 @@ jobs:
               --cmd "pnpm run test:drawing"
             )
           else
-            suites=(--cmd "pnpm run test:e2e --project=${{ matrix.browser }}")
+            suites=(--cmd "pnpm run test:e2e --project=${{ matrix.id }}")
+            # The backdrop suite runs once in each browser, in the job of the maps.
+            if [ "${{ matrix.id }}" != chromium ]; then
+              suites+=(
+                --publish https://github.com/gwenjs/cli
+                --cmd "pnpm add -D @gwenjs/cli"
+                --cmd "pnpm run test:backdrop --project=${{ matrix.browser }}"
+              )
+            fi
           fi
           cd "$RUNNER_TEMP"
           node "$GITHUB_WORKSPACE/.gwen-stack/scripts/stack/registry.mjs" run \
