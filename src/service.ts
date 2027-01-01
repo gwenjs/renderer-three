@@ -42,6 +42,11 @@ export function createThreeService(
   let size: readonly [number, number, number] | undefined;
   let box: CanvasBox | undefined;
   let warned = false;
+  /** three.js forgets both when the browser gives back a graphics context that it had taken away. */
+  const prepare = (): void => {
+    gpu?.setScissorTest(true);
+    gpu?.setClearColor(options.clearColor ?? 0x000000);
+  };
 
   return {
     name: "renderer:three",
@@ -72,8 +77,9 @@ export function createThreeService(
       }
       canvas = element;
       gpu.setPixelRatio(1);
-      gpu.setScissorTest(true);
-      gpu.setClearColor(options.clearColor ?? 0x000000);
+      prepare();
+      // After the listener of three.js, which is the first one.
+      element.addEventListener("webglcontextrestored", prepare);
       box = createCanvasBox(element, (width, height) => gpu?.setSize(width, height, false));
       if (size !== undefined) box.resize(...size);
     },
