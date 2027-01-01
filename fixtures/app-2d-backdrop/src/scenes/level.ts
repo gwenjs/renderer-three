@@ -29,6 +29,7 @@ export const Level = defineScene(
     // An actor made between two frames belongs to no scene: make them in a frame of this one.
     const waiting: (() => void)[] = [];
     onUpdate(() => {
+      lab.step?.();
       for (const make of waiting.splice(0)) make();
     });
     const made = (make: () => EntityId): Promise<number | string> =>

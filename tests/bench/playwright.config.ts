@@ -12,13 +12,16 @@ export default defineConfig({
   workers: 1,
   timeout: 300_000,
   reporter: [["list"]],
-  webServer: {
-    command: "node scripts/e2e-garage.mjs app-2d-crowd 4185",
+  webServer: [
+    { fixture: "app-2d-crowd", port: 4185 },
+    { fixture: "app-2d-backdrop", port: 4177 },
+  ].map(({ fixture, port }) => ({
+    command: `node scripts/e2e-garage.mjs ${fixture} ${port}`,
     cwd: root,
-    url: "http://127.0.0.1:4185/",
+    url: `http://127.0.0.1:${port}/`,
     timeout: 120_000,
     reuseExistingServer: false,
-  },
+  })),
   projects: [
     {
       name: "chromium",
