@@ -102,6 +102,23 @@ async function wrong(
   );
 }
 
+/** How many pixels of the screen take something of the red part. */
+async function reds(page: Page): Promise<number> {
+  const shot = (await page.screenshot()).toString("base64");
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    context?.drawImage(image, 0, 0);
+    const pixels = context?.getImageData(0, 0, image.width, image.height).data ?? [];
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4)
+      if ((pixels[i] ?? 0) > (pixels[i + 1] ?? 0) + 24) count += 1;
+    return count;
+  }, shot);
+}
+
 for (const density of [1, 2]) {
   test.describe(`density ${density}`, () => {
     test.use({ deviceScaleFactor: density });
@@ -143,21 +160,7 @@ for (const density of [1, 2]) {
       // Between two steps, and turned: no pixel of the red part.
       await draw(page, { image: SVG, frame: part, w: 54, h: 54 }, { at: [-180, 0], turn: 0.3 });
       await draw(page, { image: SVG, frame: part, w: 13, h: 13 }, { at: [180, 0], turn: 0.3 });
-      const red = await page.screenshot().then((shot) =>
-        page.evaluate(async (data) => {
-          const image = new Image();
-          image.src = `data:image/png;base64,${data}`;
-          await image.decode();
-          const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
-          context?.drawImage(image, 0, 0);
-          const pixels = context?.getImageData(0, 0, image.width, image.height).data ?? [];
-          let count = 0;
-          for (let i = 0; i < pixels.length; i += 4)
-            if ((pixels[i] ?? 0) > (pixels[i + 1] ?? 0) + 40) count += 1;
-          return count;
-        }, shot.toString("base64")),
-      );
-      expect(red).toBe(0);
+      expect(await reds(page)).toBe(0);
     });
   });
 }
@@ -260,6 +263,8 @@ test("an SVG in front of a camera that leans grows as its near side asks, with a
   for (const lean of [1, -1]) {
     await call(page, "far", 320, lean);
     expect(await grown({}, {}, "40x200"), `near side, lean ${lean}`).toEqual([80]);
+    const corner = { turn: Math.PI / 4 };
+    expect(await grown({}, corner, "200x200"), `near corner, lean ${lean}`).toEqual([400]);
     const turned = { turn: Math.PI / 2 };
     expect(await grown({}, turned, "200x40"), `near side, turned, lean ${lean}`).toEqual([400]);
     const wide = { w: 400, h: 2000 };
@@ -360,7 +365,25 @@ test("of ten files that grow together, one grows in each picture of the game", a
   expect(new Set(grown.map(({ frame }) => frame)).size).toBe(10);
 });
 
-test("all the SVG of a game take at most 64 MiB, and the last look of a file gives its memory back", async ({
+test("a part of an SVG that the card shrinks shows nothing of the part beside", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype;
+    const { getParameter } = proto;
+    proto.getParameter = function limit(name) {
+      return name === proto.MAX_TEXTURE_SIZE ? 150 : getParameter.call(this, name);
+    };
+  });
+  await start(page);
+  const image = art("600x300.svg");
+  await draw(page, { image, frame: [0, 0, 300, 300], w: 100, h: 100 }, { at: [-100, 0] });
+  await draw(page, { image, frame: [0, 0, 300, 300], w: 200, h: 200 }, { at: [100, 0] });
+  expect((await textures(page)).map(({ w, h }) => [w, h])).toEqual([[150, 75]]);
+  expect(await reds(page)).toBe(0);
+});
+
+test("all the SVG of a game take at most 64 MiB, and a file that no look draws leaves its place at once", async ({
   page,
 }) => {
   await start(page);
@@ -377,10 +400,12 @@ test("all the SVG of a game take at most 64 MiB, and the last look of a file giv
   expect(all).toBeLessThanOrEqual(64 * 2 ** 20 + 14 * 64 * 64 * 4);
   expect(all).toBeGreaterThan(56 * 2 ** 20);
   for (const id of ids.slice(1)) await call(page, "remove", id);
-  await expect.poll(async () => (await widths(page)).filter((w) => w > 64)).toHaveLength(1);
-  // The place is free again: another file grows.
+  expect(
+    (await widths(page)).filter((w) => w > 64),
+    "kept for a while",
+  ).toHaveLength(14);
   await draw(page, { image: art("128x128.svg"), w: 1024, h: 1024 });
-  expect((await textures(page)).filter(({ w }) => w === 1024)).toHaveLength(2);
+  expect((await widths(page)).filter((w) => w > 64)).toEqual([1024, 1024]);
 });
 
 test("a PNG never grows, and makes no canvas", async ({ page }) => {
