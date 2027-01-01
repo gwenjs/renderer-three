@@ -1,5 +1,6 @@
 /**
- * The level of the game, drawn by this renderer: maps of tiles, behind and in front of the looks.
+ * What `#gwen/backdrop` links to when this renderer draws the level of the game: maps of tiles and
+ * pictures of scenery, behind and in front of the looks.
  *
  * @module
  */
@@ -14,7 +15,7 @@ import {
   useOwnerVisibility,
 } from "@gwenjs/renderer-core";
 import { GwenError } from "@gwenjs/schema";
-import type { BackdropEntry, BackdropHandle, BackdropStyle, TilesLook } from "@gwenjs/schema";
+import type { BackdropEntry, BackdropHandle, BackdropStyle, SceneryLook } from "@gwenjs/schema";
 import {
   BufferAttribute,
   BufferGeometry,
@@ -45,31 +46,43 @@ export type {
 } from "@gwenjs/schema";
 
 /**
- * One rectangle: what an orthographic camera sees of the map. On a larger one a graphics card rounds
- * more, and cuts a line of texels in two. `cameraPosition` is of the camera that draws: one a viewport.
+ * One rectangle of `cells` pieces, each of the size `tile`: the tiles of a map, or a picture. It is cut
+ * to what an orthographic camera sees: on a larger one a graphics card rounds more, and cuts a line of
+ * texels in two (the software card of the CI does not). An `endless` axis is as long as what any camera
+ * sees: the box of the points where the edges of its view cross the plane of the level.
+ * `cameraPosition` is of the camera that draws: one a viewport.
  */
-const VERTEX = `uniform vec2 at, rest, tile, cells; varying vec2 cell;
-vec2 seen(mat4 back, float x, float y) { vec4 a = back * vec4(x, y, -1., 1.), b = back * vec4(x, y, 1., 1.); return mix(a, b, a.z / (a.z - b.z)).xy; }
+const VERTEX = `uniform vec2 at, rest, tile, cells, endless; varying vec2 cell;
 void main() { vec2 start = at + cameraPosition.xy * rest, low = vec2(0.), end = cells * tile, high = end;
-if (projectionMatrix[3][3] == 1.) { mat4 m = inverse(projectionMatrix * viewMatrix); vec2 a = seen(m, -1.01, -1.01), b = seen(m, 1.01, -1.01), c = seen(m, -1.01, 1.01), d = seen(m, 1.01, 1.01);
-low = clamp(min(min(a, b), min(c, d)) - start, low, end); high = clamp(max(max(a, b), max(c, d)) - start, vec2(0.), end); }
+bool ortho = projectionMatrix[3][3] == 1.; if (ortho || endless != vec2(0.)) {
+mat4 back = inverse(viewMatrix) * inverse(projectionMatrix); vec3 ends[8]; vec2 least = vec2(1e9), most = -least;
+for (int i = 0; i < 8; i++) { vec4 p = back * vec4(vec3(i & 1, i >> 1 & 1, i >> 2) * vec3(2.02, 2.02, 2.) - vec3(1.01, 1.01, 1.), 1.); ends[i] = p.xyz / p.w; }
+for (int i = 0; i < 8; i++) for (int k = 1; k < 8; k *= 2) { vec3 a = ends[i], b = ends[i | k]; if (a.z * b.z > 0. || a.z == b.z) continue;
+vec2 p = mix(a, b, a.z / (a.z - b.z)).xy - start; least = min(least, p); most = max(most, p); }
+if (ortho) { low = clamp(least, low, end); high = clamp(most, vec2(0.), end); }
+low = mix(low, least, endless); high = mix(high, most, endless); }
 vec2 place = mix(low, high, position.xy); cell = place / tile;
 gl_Position = projectionMatrix * viewMatrix * vec4(start + place, 0., 1.); }`;
 
 /**
- * The numbers of the tiles are one after the other, over the rows of their texture. The picture is
- * read inside of the tile only: not even half a texel of the next one, which the filter mixes. A
- * texel is more than one pixel when three.js shrinks a file that is over the limit of the GPU.
+ * `from` is the place of the piece in the picture, which is read inside of the piece only: not even
+ * half a texel of the next one, which the filter mixes. A texel is more than one pixel when three.js
+ * shrinks a file that is over the limit of the GPU.
  */
-const TILES = `precision highp usampler2D; uniform sampler2D map; uniform usampler2D tiles;
-uniform vec2 size, tile, cells; uniform float opacity, hard; varying vec2 cell;
-void main() { vec2 place = clamp(floor(cell), vec2(0.), cells - 1.);
-int i = int(place.y) * int(cells.x) + int(place.x); int side = textureSize(tiles, 0).x;
-int n = int(texelFetch(tiles, ivec2(i % side, i / side), 0).r) - 1; if (n < 0) discard;
-int across = int(size.x) / int(tile.x); vec2 from = vec2(n % across, n / across) * tile;
+const fragment = (
+  from: string,
+): string => `precision highp usampler2D; uniform sampler2D map; uniform usampler2D tiles;
+uniform vec2 size, tile, cells, endless; uniform float opacity, hard; varying vec2 cell;
+void main() { vec2 place = mix(clamp(floor(cell), vec2(0.), cells - 1.), floor(cell), endless); ${from}
 vec2 inside = clamp(cell - place, 0., 1.) * tile; vec2 edge = min(.5 * size / vec2(textureSize(map, 0)), .5 * tile);
 inside = mix(clamp(inside, edge, tile - edge), min(floor(inside), tile - 1.) + .5, hard);
 gl_FragColor = texture2D(map, (from + inside) / size) * opacity; }`;
+
+/** The numbers of the tiles are one after the other, over the rows of their texture. */
+const TILES =
+  /* @__PURE__ */ fragment(`int i = int(place.y) * int(cells.x) + int(place.x); int side = textureSize(tiles, 0).x;
+int n = int(texelFetch(tiles, ivec2(i % side, i / side), 0).r) - 1; if (n < 0) discard;
+int across = int(size.x) / int(tile.x); vec2 from = vec2(n % across, n / across) * tile;`);
 
 /** One backdrop, as what draws its picture sees it. */
 interface Layer {
@@ -84,6 +97,7 @@ const uniformsOf = (pixelated = false) => ({
   opacity: { value: 1 },
   tile: { value: new Vector2(1, 1) },
   cells: { value: new Vector2(1, 1) },
+  endless: { value: new Vector2() },
   hard: { value: pixelated ? 1 : 0 },
   tiles: new Uniform<DataTexture | null>(null),
 });
@@ -94,7 +108,7 @@ const flat = /* @__PURE__ */ new WeakSet<ThreeRendererService>();
 /** `open` runs once, with the picture: it gives its size to the rectangle. False: nothing is drawn. */
 function useBackdrop(
   caller: string,
-  look: Omit<TilesLook, "grid">,
+  look: Omit<SceneryLook, "repeat">,
   shader: string,
   open: (layer: Layer, source: HTMLImageElement) => boolean,
 ): BackdropHandle {
@@ -119,7 +133,7 @@ function useBackdrop(
   const corners = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]);
   geometry.setAttribute("position", new BufferAttribute(corners, 3));
   geometry.setIndex([0, 2, 1, 1, 2, 3]);
-  // Empty: a `Raycaster` does not hit a map.
+  // Empty: a `Raycaster` does not hit it.
   geometry.boundingSphere = new Sphere();
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
@@ -231,5 +245,14 @@ export const useTiles: BackdropEntry["useTiles"] = (look) => {
   });
 };
 
+const PICTURE = /* @__PURE__ */ fragment("vec2 from = vec2(0.);");
+
 /** Draw a picture of the scenery. Call it in a scene, a system or an actor. */
-export const useScenery: BackdropEntry["useScenery"] = () => ({ set() {} });
+export const useScenery: BackdropEntry["useScenery"] = (look) => {
+  const without = (axis: "x" | "y"): number => Number([axis, "both"].includes(look.repeat ?? ""));
+  return useBackdrop("useScenery", look, PICTURE, ({ own }, { naturalWidth, naturalHeight }) => {
+    own.tile.value.set(naturalWidth, naturalHeight);
+    own.endless.value.set(without("x"), without("y"));
+    return true;
+  });
+};

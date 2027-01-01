@@ -33,7 +33,7 @@ export const Hero = defineActor("Hero", () => {
 });
 ```
 
-y descend, une unité vaut un pixel CSS au zoom 1, et l'ancre est le point de la boîte posé sur l'acteur. Voir [l'entrée visual](./../api/index.md#l-entree-visual).
+y descend, une unité vaut un pixel CSS au zoom 1, et l'ancre est le point de la boîte posé sur l'acteur. Voir [l'entrée visual](./../api/index.md#l-entree-visual). `#gwen/backdrop` est relié de la même façon, pour les tuiles et les décors d'un niveau : voir [l'entrée des décors](./../api/index.md#l-entree-des-decors).
 
 ## Dessiner une image
 
