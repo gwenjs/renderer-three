@@ -154,6 +154,34 @@ A box or a picture follows the actor: place, rotation and scale. With no transfo
 
 `preloadImage(image)` loads the file before a look asks for it, and rejects with the same code. Call it where the engine is active: in the `onPreload` of a scene, which waits for it, or in a system or a plugin. Each file is one texture, freed when the engine stops.
 
+## The backdrop entry {#the-backdrop-entry}
+
+`@gwenjs/renderer-three/backdrop` draws the level: `useTiles({ grid, image })` draws a map of tiles. Call it in a scene, a system or an actor: anywhere else in your game it throws an error with its name. The map stands in the world: it does not follow the actor that made it. It leaves with its owner, and is hidden while its owner sleeps or waits in a pool.
+
+```ts
+import { defineScene, onPreload } from "@gwenjs/core/scene";
+import { useTiles } from "@gwenjs/renderer-three/backdrop";
+import { preloadImage } from "@gwenjs/renderer-three/visual";
+import type { AssetRef } from "@gwenjs/renderer-three/visual";
+
+/** Tiles of 16 by 16 pixels, side by side. */
+const sheet: AssetRef<"image"> = { kind: "image", key: "tiles", url: "/tiles.png" };
+/** Row after row. 0 is no tile, 1 is the first tile of the picture. */
+const grid = { tiles: [0, 0, 0, 2, 1, 1, 1, 1], mapWidthTiles: 4, mapHeightTiles: 2 };
+
+export const Meadow = defineScene("meadow", () => {
+  onPreload(() => preloadImage(sheet));
+  useTiles({ grid, image: sheet, at: [-32, 0], pixelated: true });
+});
+```
+
+- `at` is the top left corner, in world units. `grid` is read at the call.
+- `parallax: [0.5, 0.5]` moves half as fast as the camera, and `[0, 0]` stays on the screen. To align a layer with the level when the camera is at `c`: `at = -c * (1 - parallax)`.
+- `front: true` draws the map in front of every look of [the visual entry](#the-visual-entry), and not behind them. `order` is among the maps of the same side.
+- `set` changes `at`, `parallax`, `order`, `opacity` and `visible`. Nothing is drawn before the picture is there; what `set` gave before is kept.
+- A map is one draw call, whatever its size. An opaque object of your game is drawn before every map: with no `transparent: true` on its material, it is behind them all.
+- In development, a wrong map throws [`RENDERER:TILES_INVALID`](./errors.md), or sends it once to `engine.errors` when its picture shows the fault. In production the wrong tiles are empty. A map holds as many tiles as the square of the largest side of a texture: 4 million on any card. Above it, nothing is drawn and `RENDERER:TILES_INVALID` comes on `engine.errors`, in production too.
+
 ## Module
 
 `@gwenjs/renderer-three/module` exports the module as `default`. `rendererThree({ ... })` in `modules` of `gwen.config.ts` adds `ThreeRendererPlugin` to the app with those options, and auto-imports `useThree` and `useThreeObject`. It also implements `#gwen/visual` with [the visual entry](#the-visual-entry): see [2D game on three.js](./../guide/2d-game.md).

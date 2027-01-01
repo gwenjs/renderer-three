@@ -18,6 +18,7 @@ export default defineConfig({
   build: {
     lib: {
       entry: {
+        backdrop: resolve(import.meta.dirname, "src/backdrop.ts"),
         index: resolve(import.meta.dirname, "src/index.ts"),
         module: resolve(import.meta.dirname, "src/module.ts"),
         three: resolve(import.meta.dirname, "src/three.ts"),

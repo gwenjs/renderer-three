@@ -729,5 +729,18 @@
       "VisualHandle",
       "VisualStyle"
     ]
+  },
+  "./backdrop": {
+    "values": [
+      "useTiles"
+    ],
+    "types": [
+      "AssetRef",
+      "BackdropHandle",
+      "BackdropStyle",
+      "TileGrid",
+      "TilesHandle",
+      "TilesLook"
+    ]
   }
 }

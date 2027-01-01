@@ -1,3 +1,4 @@
+import type { Picture } from "@gwenjs/renderer-core";
 import type { ShaderMaterial } from "three";
 import { LinearFilter, Texture, Vector2 } from "three";
 import { lookMaterial } from "./looks.js";
@@ -12,6 +13,9 @@ const PICTURE = `uniform sampler2D map; uniform vec2 size;
 void main() { vec2 at = fract(vSpot.xy) * vCut.zw; vec2 edge = min(.5 * size / vec2(textureSize(map, 0)), .5 * vCut.zw);
 at = mix(clamp(at, edge, vCut.zw - edge), floor(at) + .5, vSpot.z);
 gl_FragColor = texture2D(map, (vCut.xy + at) / size) * vec4(vTone.rgb, 1.) * vTone.a; }`;
+
+/** The pictures whose failure was told: one report for each request, whatever the number of looks. */
+export const told = /* @__PURE__ */ new WeakSet<Picture>();
 
 const materials = /* @__PURE__ */ new WeakMap<
   ThreeRendererService,

@@ -18,7 +18,7 @@ import type { HexColor, ImageLook, VisualEntry, VisualStyle } from "@gwenjs/sche
 import "./augment.js";
 import { looksOf } from "./looks.js";
 import type { Paint, Quad } from "./looks.js";
-import { pictureMaterial } from "./pictures.js";
+import { pictureMaterial, told } from "./pictures.js";
 import type { ThreeRendererService } from "./types.js";
 
 export type {
@@ -152,9 +152,6 @@ function copies(count: number, flip = false): readonly [from: number, to: number
   const inset = count * 1e-5;
   return flip ? [count - inset, inset] : [inset, count - inset];
 }
-
-/** The pictures whose failure was told: one report for each request, whatever the number of looks. */
-const told = /* @__PURE__ */ new WeakSet<Picture>();
 
 /** Draw a picture, or a part of it, at the actor being set up. Call it in the factory of the actor. */
 export const useImage: VisualEntry["useImage"] = (look) => {

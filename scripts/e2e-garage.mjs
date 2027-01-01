@@ -5,7 +5,8 @@
  *   node scripts/e2e-garage.mjs [fixture] [port]   default: app-3d-garage 4180
  *
  * The Playwright config starts it as a web server. Run `pnpm build` first: the app installs the
- * built module, like a game that depends on the package.
+ * built module, like a game that depends on the package. `BUILD_MODE=development` keeps the checks of
+ * development.
  */
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,7 +29,7 @@ try {
     configFile: false,
     plugins: gwen({ root: appRoot }),
     logLevel: "warn",
-    mode: "production",
+    mode: process.env.BUILD_MODE ?? "production",
     build: { outDir: out, emptyOutDir: true },
   });
 } finally {
