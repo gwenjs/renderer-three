@@ -17,9 +17,11 @@ import {
   ShaderMaterial,
   Sphere,
 } from "three";
-import type { IUniform } from "three";
+import type { Camera, IUniform } from "three";
 import { drawWithoutCamera } from "./flat-views.js";
+import { aim, diagonalOf, trim } from "./trim.js";
 import type { ThreeRendererService } from "./types.js";
+import { ViewCamera } from "./view-camera.js";
 
 /** What a look puts in its rectangle. */
 export interface Paint {
@@ -60,6 +62,11 @@ interface Batch {
   room: number;
   /** A quad came, left or changed: its colour and its shape are written again. */
   stale: boolean;
+  /** The first corner of each picture with hard pixels. */
+  readonly hard: number[];
+  /** Those that the last view cut, and the corners of each one as they were. */
+  readonly cuts: number[];
+  readonly whole: number[];
 }
 
 /** The looks of one renderer. */
@@ -131,14 +138,16 @@ function upload(attribute: BufferAttribute, quads: number): void {
 }
 
 /** One material for each run of quads of one file. The quads that are not drawn do not end a run. */
-function dress({ mesh, quads }: Batch, plain: ShaderMaterial): void {
+function dress({ mesh, quads, hard }: Batch, plain: ShaderMaterial): void {
   mesh.geometry.clearGroups();
   mesh.material = [];
+  hard.length = 0;
   let from = 0;
   const close = (to: number): void =>
     mesh.geometry.addGroup(from * 6, (to - from) * 6, mesh.material.length - 1);
   for (const [index, { shown, paint }] of quads.entries()) {
     const material = paint.picture ?? plain;
+    if (shown && paint.picture !== undefined && paint.spot[4] === 1) hard.push(index * 4);
     if (!shown || material === mesh.material.at(-1)) continue;
     if (mesh.material.length > 0) close(index);
     from = index;
@@ -177,6 +186,7 @@ function write(batch: Batch, poses: TransformReader2D, at: TransformSample2D): v
       cut.setXYZW(v, part[0], part[1], part[2], part[3]);
     }
   }
+  batch.whole.length = 0;
   batch.mesh.geometry.setDrawRange(0, quads.length * 6);
   upload(place, quads.length);
   if (batch.stale) {
@@ -185,6 +195,44 @@ function write(batch: Batch, poses: TransformReader2D, at: TransformSample2D): v
     upload(cut, quads.length);
   }
   batch.stale = false;
+}
+
+/** Upload the four corners of the quad whose first corner is `v`, and no other. */
+function uploadQuad(attribute: BufferAttribute, v: number): void {
+  attribute.addUpdateRange(v * attribute.itemSize, 4 * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
+/** Give back to the pictures that the last view cut all that it took. */
+function makeWhole({ cuts, whole, place, spot, quads }: Batch): void {
+  for (const [index, v] of cuts.entries()) {
+    const side = quads[v / 4]?.paint.spot;
+    if (side === undefined) continue;
+    for (let corner = 0; corner < 4; corner += 1)
+      spot.setXY(v + corner, side[corner & 1 ? 2 : 0], side[corner & 2 ? 3 : 1]);
+    uploadQuad(spot, v);
+    // Empty after `write`. Not when one update of the scene is for two views.
+    if (whole.length === 0) continue;
+    place.set(whole.slice(index * 8, index * 8 + 8), v * 2);
+    uploadQuad(place, v);
+  }
+  cuts.length = 0;
+  whole.length = 0;
+}
+
+/** Cut the pictures of `batch` that are `large` in the view that `aim` took. */
+function cutToView({ hard, cuts, whole, place, spot }: Batch, large: number): void {
+  for (const v of hard) {
+    if (diagonalOf(place, v) < large) continue;
+    for (let i = v * 2; i < v * 2 + 8; i += 1) whole.push(place.array[i] ?? 0);
+    if (!trim(place, spot, v)) {
+      whole.length -= 8;
+      continue;
+    }
+    cuts.push(v);
+    uploadQuad(place, v);
+    uploadQuad(spot, v);
+  }
 }
 
 function createLooks(service: ThreeRendererService, poses: TransformReader2D): Looks {
@@ -202,6 +250,28 @@ function createLooks(service: ThreeRendererService, poses: TransformReader2D): L
       write(batch, poses, at);
     }
   };
+  /** The last drawing of the scene was not the one of a view of gwen. */
+  let foreign = false;
+  // three.js gives the camera to a LOD, after `updateMatrixWorld` and before it reads the buffers.
+  const update = (camera: Camera): void => {
+    // A game can draw the scene itself in the middle of a view, which goes on with these buffers: all of
+    // each picture is right for both.
+    const due = camera instanceof ViewCamera && camera.due;
+    if (due) camera.due = false;
+    // Another renderer of the game can have missed what the last one sent: three.js forgets it.
+    const all = foreign || !due;
+    foreign = !due;
+    let large: number | undefined;
+    for (const batch of batches.values()) {
+      if (batch.cuts.length + batch.hard.length === 0) continue;
+      makeWhole(batch);
+      if (due) cutToView(batch, (large ??= aim(camera)));
+      if (!all) continue;
+      upload(batch.place, batch.quads.length);
+      upload(batch.spot, batch.quads.length);
+    }
+  };
+  Object.assign(root, { isLOD: true, autoUpdate: true, update });
   let ranks = 0;
 
   const makeBatch = (): Batch => {
@@ -221,6 +291,9 @@ function createLooks(service: ThreeRendererService, poses: TransformReader2D): L
       cut: none,
       room: 0,
       stale: true,
+      hard: [],
+      cuts: [],
+      whole: [],
     };
   };
   const batchOf = (order: number): Batch => {

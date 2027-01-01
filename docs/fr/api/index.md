@@ -147,7 +147,7 @@ Une boîte ou une image suit l'acteur : place, rotation et échelle. Sans transf
 - Avec un côté de zéro ou moins, pour la boîte, la partie ou une copie, rien n'est dessiné.
 - `flipX` et `flipY` retournent toute la boîte, copies comprises, et ne la déplacent pas.
 - `tint` multiplie les valeurs du fichier, comme le fait CSS. `undefined` l'enlève.
-- Une partie ne prend jamais la couleur de sa voisine dans le fichier. Le filtre est linéaire ; `pixelated: true` garde des pixels nets, pour la vie du look.
+- Une partie ne prend jamais la couleur de sa voisine dans le fichier. Le filtre est linéaire ; `pixelated: true` garde des pixels nets, pour la vie du look. Quand ni l'image ni sa caméra plate ne tournent, chaque colonne et chaque ligne de l'écran montre une colonne et une ligne du fichier. Avec une perspective, ou quand votre jeu dessine lui-même la scène au milieu d'une vue, quelques pixels d'une grande image peuvent montrer le voisin.
 - Rien n'est dessiné avant l'arrivée du fichier, ni après `set({ image })` vers un fichier qui n'est pas encore là. Quand il arrive, l'image a le look de ce moment.
 - Un fichier qui ne charge pas ne dessine rien et arrive sur `engine.errors` avec `RENDERER:IMAGE_LOAD_FAILED`, une fois par chargement, quel que soit le nombre d'acteurs. Le look reste vide tant que vous ne lui donnez pas un autre fichier. Un acteur créé plus tard charge à nouveau le fichier : si l'échec se répète, l'erreur aussi.
 - Un fichier d'une autre origine a besoin de `Access-Control-Allow-Origin` de son serveur.

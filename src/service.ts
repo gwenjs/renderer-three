@@ -2,20 +2,14 @@ import { createCanvasBox } from "@gwenjs/renderer-core";
 import type { CanvasBox } from "@gwenjs/renderer-core";
 import { GwenError, RENDERER_CONTRACT_VERSION } from "@gwenjs/schema";
 import type { IGwenLogger, LayerDef, RenderView } from "@gwenjs/schema";
-import { Camera, Scene, WebGLRenderer } from "three";
+import { Scene, WebGLRenderer } from "three";
 import { createBindings } from "./bindings.js";
 import type { PoseReaders } from "./bindings.js";
 import { createResourceCounts, disposeSceneResources } from "./dispose.js";
 import type { Disposable } from "./dispose.js";
 import { GwenRendererThreeError, RendererThreeErrorCodes } from "./errors.js";
 import type { RendererLike, ThreeRendererOptions, ThreeRendererService } from "./types.js";
-
-function createCamera(): Camera {
-  const camera = new Camera();
-  camera.matrixAutoUpdate = false;
-  camera.matrixWorldAutoUpdate = false;
-  return camera;
-}
+import { ViewCamera } from "./view-camera.js";
 
 /** Build the surface service of one engine. All state lives in this closure. */
 export function createThreeService(
@@ -36,7 +30,7 @@ export function createThreeService(
   const disposedAt = new WeakMap<Disposable, number>();
   const resources = createResourceCounts((item) => void disposedAt.set(item, draws));
   const bindings = createBindings(scene, readers, resources);
-  const cameras: Camera[] = [];
+  const cameras: ViewCamera[] = [];
   let canvas: HTMLCanvasElement | undefined;
   let gpu: RendererLike | undefined;
   let size: readonly [number, number, number] | undefined;
@@ -133,7 +127,7 @@ export function createThreeService(
         return;
       }
       for (const [index, view] of views.entries()) {
-        const camera = cameras[index] ?? createCamera();
+        const camera = cameras[index] ?? new ViewCamera();
         cameras[index] = camera;
         camera.matrixWorldInverse.fromArray(view.viewMatrix);
         camera.matrixWorld.copy(camera.matrixWorldInverse).invert();
@@ -146,6 +140,7 @@ export function createThreeService(
         const bottom = canvas.height - end;
         gpu.setViewport(x, bottom, w, end - y);
         gpu.setScissor(x, bottom, w, end - y);
+        camera.due = true;
         gpu.render(scene, camera);
         draws += 1;
       }

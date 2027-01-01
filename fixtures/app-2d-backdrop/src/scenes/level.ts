@@ -43,6 +43,7 @@ export const Level = defineScene(
       );
     lab.add = (props) => made(() => decors.spawn(props));
     lab.remove = (id) => decors.despawn(idOf(id));
+    lab.move = (id, x, y) => lookup.get(idOf(id))?.move(x, y);
     lab.solid = async (look) => {
       await lab.add?.({ tiles: [look] });
       const { chunks, chunkSizeTiles, tileSizePx } = buildTilemapPhysicsChunks(look.grid);

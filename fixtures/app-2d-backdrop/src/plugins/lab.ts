@@ -1,7 +1,17 @@
 import { definePlugin } from "@gwenjs/kit/plugin";
 import type { BuildTilemapPhysicsChunksInput } from "@gwenjs/physics2d/tilemap";
 import type { BackdropStyle, SceneryLook, TilesLook } from "@gwenjs/renderer-three/backdrop";
-import type { BoxLook } from "@gwenjs/renderer-three/visual";
+import type { BoxLook, ImageLook } from "@gwenjs/renderer-three/visual";
+import {
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  OrthographicCamera,
+  PlaneGeometry,
+  WebGLRenderer,
+  WebGLRenderTarget,
+} from "three";
+import type { Camera } from "three";
 
 /** What one actor draws. A box is a look of `#gwen/visual`, at the place of the actor. */
 export interface DecorProps {
@@ -9,7 +19,10 @@ export interface DecorProps {
   /** After the maps, for `set` too. */
   readonly scenery?: readonly SceneryLook[];
   readonly box?: BoxLook;
+  readonly image?: ImageLook;
   readonly at?: readonly [x: number, y: number];
+  readonly turn?: number;
+  readonly scale?: number;
   /** The actor changes the first tile of each map after the call. */
   readonly spoil?: boolean;
 }
@@ -28,6 +41,7 @@ export interface BackdropLab {
   /** Makes one actor. Its number, or the code and the message of what its factory threw. */
   add(props: DecorProps): Promise<number | string>;
   remove(id: number): void;
+  move(id: number, x: number, y: number): void;
   /** Draws a map, and gives the same object to the collisions. Their boxes, with `at` as `origin`. */
   solid(look: SolidLook): Promise<readonly Sides[]>;
   /** Takes the actor of a pool, and gives it back. */
@@ -44,6 +58,16 @@ export interface BackdropLab {
   look(x: number, y: number, zoom?: number, turn?: number, viewport?: string, tilt?: number): void;
   /** Points a camera with a perspective at (x, 0), from this distance. It can lean. */
   far(distance: number, lean?: number, x?: number, near?: number): void;
+  /**
+   * How the game draws the scene too. `scene`, `mesh`: with its own camera, before a view or in the middle
+   * of it, as a mirror does. `copy`, `same`: in the middle, with a copy of the camera of the view, or with
+   * this very camera, ten times nearer. `once`: one update of the scene for all the views.
+   */
+  redraw(how: "scene" | "mesh" | "copy" | "same" | "once"): void;
+  /** Draws the scene on a second canvas too, before or after gwen does. Its camera is at (0, 0). */
+  twin(first: boolean): void;
+  /** How many pixels of the second canvas are not those of the first. */
+  apart(): number;
   /** No viewport has a camera. */
   blind(): void;
   /** Two viewports, `main` and `right`, half of the screen each. */
@@ -82,6 +106,77 @@ export default definePlugin(() => ({
         active: true,
         priority: 0,
       });
+    lab.redraw = (how) => {
+      const service = engine.inject("renderer:three");
+      const { scene, renderViews } = service;
+      if (how === "once") {
+        scene.matrixWorldAutoUpdate = false;
+        service.renderViews = (...given) => {
+          scene.updateMatrixWorld();
+          renderViews(...given);
+        };
+        return;
+      }
+      const target = new WebGLRenderTarget(64, 32);
+      // It sees 40 by 20 units around (0, 0).
+      const camera = new OrthographicCamera(-20, 20, -10, 10, -1000, 1000);
+      let inside = false;
+      const draw = (renderer: WebGLRenderer, seen: Camera = camera): void => {
+        if (inside) return;
+        inside = true;
+        renderer.setRenderTarget(target);
+        renderer.render(scene, seen);
+        renderer.setRenderTarget(null);
+        inside = false;
+      };
+      if (how === "scene") {
+        const { onBeforeRender } = scene;
+        scene.onBeforeRender = (renderer, ...rest) => {
+          draw(renderer);
+          onBeforeRender.call(scene, renderer, ...rest);
+        };
+        return;
+      }
+      const mirror = new Mesh(
+        new PlaneGeometry(1, 1),
+        new MeshBasicMaterial({ colorWrite: false }),
+      );
+      mirror.frustumCulled = false;
+      mirror.onBeforeRender = (renderer, _scene, view) => {
+        if (how === "mesh") return draw(renderer);
+        const lens = how === "copy" ? view.clone() : view;
+        const before = lens.projectionMatrix.clone();
+        lens.projectionMatrix.premultiply(new Matrix4().makeScale(10, 10, 1));
+        draw(renderer, lens);
+        lens.projectionMatrix.copy(before);
+      };
+      scene.add(mirror);
+    };
+    lab.twin = (before) => {
+      const service = engine.inject("renderer:three");
+      const { scene, renderViews } = service;
+      const [first] = document.getElementsByTagName("canvas");
+      if (first === undefined) throw new Error("no canvas");
+      const other = new WebGLRenderer({ preserveDrawingBuffer: true });
+      other.setSize(first.width, first.height, false);
+      other.setClearColor(0x0000ff);
+      const camera = new OrthographicCamera(-200, 200, -100, 100, -1000, 1000);
+      service.renderViews = (...given) => {
+        if (before) other.render(scene, camera);
+        renderViews(...given);
+        if (!before) other.render(scene, camera);
+      };
+      const read = (canvas: HTMLCanvasElement): Uint32Array => {
+        const context = new OffscreenCanvas(first.width, first.height).getContext("2d");
+        if (context === null) throw new Error("no 2D context");
+        context.drawImage(canvas, 0, 0);
+        return new Uint32Array(context.getImageData(0, 0, first.width, first.height).data.buffer);
+      };
+      lab.apart = () => {
+        const pixels = read(other.domElement);
+        return read(first).filter((pixel, i) => pixel !== pixels[i]).length;
+      };
+    };
     lab.blind = () => cameras.clearFrame();
     lab.split = () => {
       const viewports = engine.inject("viewportManager");

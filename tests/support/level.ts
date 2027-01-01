@@ -96,6 +96,18 @@ export interface Sight {
   readonly to?: number;
 }
 
+/** How a picture stands on its actor, at `at`. */
+export interface Stand {
+  readonly turn?: number;
+  readonly scale?: number;
+  /** The corner on `at`, from (0, 0) for the top left to (1, 1). */
+  readonly anchor?: readonly [x: number, y: number];
+  readonly flipX?: boolean;
+  readonly flipY?: boolean;
+  /** How near of a line a pixel can be of either side, in pixels: a turned corner is rounded twice. */
+  readonly slack?: number;
+}
+
 /**
  * The pixels of the canvas that are not those of the data: the background, another tile, and with
  * `pixelated` another pixel of the tile. WebGL puts a corner to a 16th of a pixel: a pixel whose centre
@@ -113,12 +125,13 @@ export async function compare(
     pixelated = false,
   }: TilesLook & Omit<SceneryLook, "image">,
   { x = 0, y = 0, zoom = 1, turn = 0, density = 1, from = 0, to }: Sight,
+  stand: Stand = {},
 ): Promise<{ drawn: number; wrong: string[] }> {
   await frames(page);
   const { tiles, mapWidthTiles: columns, mapHeightTiles: rows, tileSizePx: size = 16 } = grid;
   const given = { tiles: Array.from(tiles), columns, rows, size, repeat, at, parallax, pixelated };
   return page.locator("canvas").evaluate(
-    (canvas: HTMLCanvasElement, [map, sight]) => {
+    (canvas: HTMLCanvasElement, [map, sight, { scale: grown = 1, ...stand }]) => {
       const { width: full, height } = canvas;
       const context = new OffscreenCanvas(full, height).getContext("2d");
       if (context === null) throw new Error("no 2D context");
@@ -128,7 +141,13 @@ export async function compare(
       const scale = sight.zoom * sight.density;
       const [cos, sin] = [Math.cos(sight.turn) / scale, Math.sin(sight.turn) / scale];
       /** What the data says at a place of the map: the tile, and the pixel in the tile. */
-      const told = (u: number, v: number): readonly [number, number, number] => {
+      const told = (right: number, down: number): readonly [number, number, number] => {
+        const [c, s] = [Math.cos(stand.turn ?? 0) / grown, Math.sin(stand.turn ?? 0) / grown];
+        const [w, h] = [map.columns * map.size, map.rows * map.size];
+        let u = right * c + down * s + w * (stand.anchor?.[0] ?? 0);
+        let v = down * c - right * s + h * (stand.anchor?.[1] ?? 0);
+        if (stand.flipX) u = w - u;
+        if (stand.flipY) v = h - v;
         let [column, row] = [Math.floor(u / map.size), Math.floor(v / map.size)];
         const over = (place: number, count: number): number => ((place % count) + count) % count;
         if (map.repeat === "x" || map.repeat === "both") column = over(column, map.columns);
@@ -138,7 +157,7 @@ export async function compare(
         if (tile === 0) return [0, 0, 255];
         return [tile * 15, over(Math.floor(u), map.size) * 16, over(Math.floor(v), map.size) * 16];
       };
-      const step = 1 / 16 / scale;
+      const step = (stand.slack ?? 1 / 16) / scale;
       const wrong: string[] = [];
       /** What each column and each row of the screen shows of the tiles: one line of texels. */
       const lines = new Map<string, number>();
@@ -152,7 +171,7 @@ export async function compare(
           const [r = 0, g = 0, b = 0] = data.subarray(first, first + 3);
           if (r > 0) drawn += 1;
           for (const [line, texel] of Object.entries({ [`column ${i}`]: g, [`row ${j}`]: b })) {
-            if (r === 0 || !map.pixelated || sight.turn !== 0) continue;
+            if (r === 0 || !map.pixelated || sight.turn !== 0 || stand.turn) continue;
             if (texel !== (lines.get(line) ?? texel))
               wrong.push(`${line} shows two lines of texels`);
             lines.set(line, texel);
@@ -168,6 +187,6 @@ export async function compare(
       }
       return { drawn, wrong: wrong.length > 5 ? [...wrong.slice(0, 5), `${wrong.length}`] : wrong };
     },
-    [given, { x, y, zoom, turn, density, from, to }] as const,
+    [given, { x, y, zoom, turn, density, from, to }, stand] as const,
   );
 }
