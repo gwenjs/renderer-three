@@ -11,8 +11,8 @@ const MOST_SIDE = 1024;
 const ROOM = 1.01;
 /** What all the SVG of one renderer take on the card once they are larger than their files. */
 const MOST_BYTES = 64 * 2 ** 20;
-/** For how many milliseconds a file that no look draws keeps its texture, unless another file needs the place. */
-const KEPT = 2000;
+/** For how many pictures of the game a file that no look draws keeps its texture, unless another one needs the place. */
+const KEPT = 120;
 
 /**
  * The texture of an SVG has one level for each step, each one drawn from the file: the last one is the file as it
@@ -39,7 +39,7 @@ export interface Vector {
   readonly material: ShaderMaterial;
   /** A look draws it. */
   hold(): void;
-  /** That look ends. Soon after the last one, what the texture took over the file is given back. */
+  /** That look ends. Some pictures after the last one, what the texture took over the file is given back. */
   release(): void;
   /** `camera` draws the look whose first corner is `v`: the texture grows if the screen shows it larger. */
   see(corners: Corners, v: number, camera: ViewCamera): void;
@@ -52,11 +52,11 @@ export interface Corners {
   readonly cut: BufferAttribute;
 }
 
-/** The files of one renderer, with `undefined` for a file that is no SVG, and the bytes that they took. */
+/** The SVG of one renderer, and the bytes that they took. */
 interface Files {
-  readonly known: Map<HTMLImageElement, Vector | undefined>;
-  /** What gives back the texture of each file that no look draws, and that still has it. */
-  readonly left: Set<() => void>;
+  readonly known: Map<HTMLImageElement, Vector>;
+  /** What gives back the texture of each file that no look draws, and for how many pictures it still has it. */
+  readonly left: Map<() => void, number>;
   bytes: number;
 }
 const files = /* @__PURE__ */ new WeakMap<ThreeRendererService, Files>();
@@ -121,7 +121,6 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
   map.minFilter = LinearMipmapNearestFilter;
   const { naturalWidth: w, naturalHeight: h } = source;
   let [looks, scale] = [0, 1];
-  let leaving: ReturnType<typeof setTimeout> | undefined;
   /** The level that three.js sends to the card: it asks for it twice. */
   let sent: { readonly times: number; readonly canvas: HTMLCanvasElement } | undefined;
   map.onUpdate = () => (sent = undefined);
@@ -151,7 +150,6 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
     map.needsUpdate = true;
   };
   const leave = (): void => {
-    clearTimeout(leaving);
     all.left.delete(leave);
     resize(1);
   };
@@ -159,14 +157,11 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
     material,
     hold() {
       looks += 1;
-      clearTimeout(leaving);
       all.left.delete(leave);
     },
     release() {
       looks -= 1;
-      if (looks > 0 || scale === 1) return;
-      all.left.add(leave);
-      leaving = setTimeout(leave, KEPT);
+      if (looks === 0 && scale > 1) all.left.set(leave, KEPT);
     },
     see(corners, v, camera) {
       if (!camera.turn.free || scale * 2 * Math.max(w, h) > MOST_SIDE) return;
@@ -175,7 +170,7 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
       let next = scale;
       while (next < wanted && next * 2 * Math.max(w, h) <= MOST_SIDE) next *= 2;
       const over = (): boolean => all.bytes - bytes(scale) + bytes(next) > MOST_BYTES;
-      if (over()) for (const give of all.left) give();
+      if (over()) for (const give of all.left.keys()) give();
       while (next > scale && over()) next /= 2;
       if (next === scale) return;
       camera.turn.free = false;
@@ -184,14 +179,31 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
   };
 }
 
+/** The files of `service`, whose pictures say when a file that is left gives its texture back. */
+function filesOf(service: ThreeRendererService): Files {
+  const found = files.get(service);
+  if (found !== undefined) return found;
+  const all: Files = { known: new Map(), left: new Map(), bytes: 0 };
+  files.set(service, all);
+  const { renderViews } = service;
+  service.renderViews = (...given) => {
+    for (const [give, pictures] of all.left) {
+      if (pictures > 1) all.left.set(give, pictures - 1);
+      else give();
+    }
+    renderViews(...given);
+  };
+  return all;
+}
+
 /** The SVG in `source`, or nothing when it is another kind of file. */
 export function vectorOf(
   service: ThreeRendererService,
   source: HTMLImageElement,
 ): Vector | undefined {
-  const all = files.get(service) ?? { known: new Map(), left: new Set(), bytes: 0 };
-  files.set(service, all);
-  if (!all.known.has(source))
-    all.known.set(source, isSvgPicture(source) ? createVector(service, source, all) : undefined);
-  return all.known.get(source);
+  if (!isSvgPicture(source)) return undefined;
+  const all = filesOf(service);
+  const found = all.known.get(source) ?? createVector(service, source, all);
+  all.known.set(source, found);
+  return found;
 }
