@@ -62,8 +62,9 @@ export interface BackdropLab {
    * How the game draws the scene too. `scene`, `mesh`: with its own camera, before a view or in the middle
    * of it, as a mirror does. `copy`, `same`: in the middle, with a copy of the camera of the view, or with
    * this very camera, ten times nearer. `once`: one update of the scene for all the views.
+   * `compile`: the programs are made before each picture, as a loading screen does.
    */
-  redraw(how: "scene" | "mesh" | "copy" | "same" | "once"): void;
+  redraw(how: "scene" | "mesh" | "copy" | "same" | "once" | "compile"): void;
   /** Draws the scene on a second canvas too, before or after gwen does. Its camera is at (0, 0). */
   twin(first: boolean): void;
   /** How many pixels of the second canvas are not those of the first. */
@@ -136,8 +137,20 @@ export default definePlugin(() => ({
         renderer.setRenderTarget(null);
         inside = false;
       };
+      const { onBeforeRender } = scene;
+      if (how === "compile") {
+        let ahead = (): void => {};
+        scene.onBeforeRender = (renderer, ...rest) => {
+          ahead = () => void renderer.compile(scene, camera);
+          onBeforeRender.call(scene, renderer, ...rest);
+        };
+        service.renderViews = (...given) => {
+          ahead();
+          renderViews(...given);
+        };
+        return;
+      }
       if (how === "scene") {
-        const { onBeforeRender } = scene;
         scene.onBeforeRender = (renderer, ...rest) => {
           draw(renderer);
           onBeforeRender.call(scene, renderer, ...rest);

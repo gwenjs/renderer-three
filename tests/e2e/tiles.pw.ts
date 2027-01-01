@@ -185,6 +185,30 @@ for (const [says, columns, rows, texture] of [
     expect(await mapsOf(page)).toEqual([texture, texture]);
   });
 
+test("a map with one column more than the largest side has the right tiles at both ends when the game compiled its program before", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 200 });
+  await limit(page, 64);
+  // Of each program of a map, in order: is it the one with `LONG`?
+  await page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype;
+    const { shaderSource } = proto;
+    const seen: boolean[] = [];
+    Object.assign(window, { programs: seen });
+    proto.shaderSource = function (shader, source) {
+      if (source.includes("#ifdef LONG")) seen.push(source.includes("#define LONG"));
+      shaderSource.call(this, shader, source);
+    };
+  });
+  await open(page);
+  await call(page, "redraw", "compile");
+  const look = { grid: gridOf(65, 40), image: SHEET } as const;
+  await call(page, "add", { tiles: [look] });
+  for (const x of [0, 65 * 16]) expect(await see(page, look, { x, y: 320 })).toEqual([]);
+  expect(await page.evaluate(() => Reflect.get(window, "programs"))).toEqual([false, true]);
+});
+
 test("a map whose sheet three.js shrinks shows nothing of a neighbour tile", async ({ page }) => {
   await limit(page, 16);
   await open(page);
