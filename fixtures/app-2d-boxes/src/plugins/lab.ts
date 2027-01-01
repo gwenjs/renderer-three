@@ -39,8 +39,11 @@ export interface BoardLab {
   place(): number;
   /** Points a camera at (x, 0). `null`: the game has no camera. */
   look(x: number | null, zoom?: number): void;
-  /** Points a camera with a perspective at (0, 0), from this distance: it sees as many units in height. */
-  far(distance: number): void;
+  /**
+   * Points a camera with a perspective at (0, 0), from this distance: it sees as many units in height. `lean`, in
+   * radians: it looks up from below.
+   */
+  far(distance: number, lean?: number): void;
   /** Splits the screen in two viewports, `main` and `right`: at half its width, or at this part of it. */
   split(at?: number, down?: boolean): void;
   /** Points a camera at (0, 0) in each of these viewports. The other ones have none. */
@@ -77,9 +80,10 @@ export default definePlugin(() => ({
       cameras.clearFrame();
       if (x !== null) point("main", x, zoom);
     };
-    lab.far = (z) => {
+    lab.far = (z, lean = 0) => {
+      const position = { x: 0, y: -z * Math.sin(lean), z: z * Math.cos(lean) };
       cameras.set("main", {
-        worldTransform: { position: { x: 0, y: 0, z }, rotation: { x: 0, y: 0, z: 0 } },
+        worldTransform: { position, rotation: { x: lean, y: 0, z: 0 } },
         projection: { type: "perspective", fov: 2 * Math.atan(0.5), near: 1, far: 5000 },
         viewportId: "main",
         active: true,

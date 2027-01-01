@@ -59,6 +59,21 @@ export async function lose(page: Page): Promise<void> {
   await frames(page);
 }
 
+/** The graphics process of Chromium dies, and comes back: each canvas of the page that lived there is empty. */
+export async function crash(page: Page): Promise<void> {
+  const session = await page.context().browser()?.newBrowserCDPSession();
+  if (session === undefined) throw new Error("no browser");
+  await page.evaluate(() => {
+    const canvas = document.querySelector("canvas");
+    canvas?.addEventListener("webglcontextrestored", () => (canvas.dataset.back = ""));
+  });
+  // No answer comes: the process that gives it is the one that dies.
+  session.send("Browser.crashGpuProcess").catch(() => {});
+  await page.locator("canvas[data-back]").waitFor({ state: "attached" });
+  await session.detach();
+  await frames(page);
+}
+
 /**
  * How much of a box a scroll bar takes in this browser, in CSS pixels. A test of scroll bars proves nothing
  * where it is 0. This is so on a Mac, which draws them over the page: there, a rule gives them a width.
