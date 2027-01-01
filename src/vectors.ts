@@ -11,21 +11,22 @@ const MOST_SIDE = 1024;
 const ROOM = 1.01;
 /** What all the SVG of one renderer take on the card once they are larger than their files. */
 const MOST_BYTES = 64 * 2 ** 20;
-/** How long a file that no look draws keeps its texture, in milliseconds: a look that comes back finds it. */
+/** For how many milliseconds a file that no look draws keeps its texture, unless another file needs the place. */
 const KEPT = 2000;
 
 /**
  * The texture of an SVG has one level for each step, each one drawn from the file: the last one is the file as it
  * is. A pixel reads the level of its own size, so a small look beside a large one does not change. No level mixes
  * two parts of the file, as the ones that a card makes do. Hard pixels are those of the file. The side that shows
- * the file larger picks the level: along the other one, a pixel takes up to 8 places, to skip nothing.
+ * the file larger picks the level: along the other one, a pixel takes up to 8 places, to skip no texel. A texel is
+ * more than one pixel of the file when three.js shrinks it to the limit of the GPU.
  */
 const SVG = `uniform sampler2D map; uniform vec2 size;
 void main() { vec2 span = vSpot.xy * vCut.zw, across = dFdx(span), down = dFdy(span);
 vec2 wide = vec2(length(vec2(across.x, down.x)), length(vec2(across.y, down.y)));
 float last = max(0., round(log2(float(textureSize(map, 0).x) / size.x)));
 float step = clamp(ceil(-log2(max(1e-6, min(wide.x, wide.y))) - .015), 0., last) * (1. - vSpot.z);
-vec2 at = fract(vSpot.xy) * vCut.zw, edge = min(.5 * vCut.zw, .5 * exp2(-step));
+vec2 at = fract(vSpot.xy) * vCut.zw, edge = .5 * min(vCut.zw, size / vec2(textureSize(map, int(last - step))));
 vec2 row = wide.x > wide.y ? vec2(wide.x, 0.) : vec2(0., wide.y);
 float count = step > 0. ? clamp(ceil(max(row.x, row.y) * exp2(step) * .5 - .015), 1., 8.) : 1.;
 vec4 sum = vec4(0.);
@@ -54,6 +55,8 @@ export interface Corners {
 /** The files of one renderer, with `undefined` for a file that is no SVG, and the bytes that they took. */
 interface Files {
   readonly known: Map<HTMLImageElement, Vector | undefined>;
+  /** What gives back the texture of each file that no look draws, and that still has it. */
+  readonly left: Set<() => void>;
   bytes: number;
 }
 const files = /* @__PURE__ */ new WeakMap<ThreeRendererService, Files>();
@@ -80,7 +83,7 @@ function fits(corners: Corners, v: number, camera: ViewCamera, scale: number): b
 }
 
 /**
- * How many pixels of the screen one pixel of the file takes along a side of the look, at most. 0: the look is out of
+ * How many pixels of the screen one pixel of the file takes at a corner of the look, at most. 0: the look is out of
  * the view. A look that goes behind the camera comes as close as can be: there is no limit.
  */
 function scaleOf({ place, spot, cut }: Corners, v: number, camera: ViewCamera): number {
@@ -99,10 +102,14 @@ function scaleOf({ place, spot, cut }: Corners, v: number, camera: ViewCamera): 
   if (y0 > d0 && y1 > d1 && y2 > d2 && y3 > d3) return 0;
   if (-y0 > d0 && -y1 > d1 && -y2 > d2 && -y3 > d3) return 0;
   if (!(Math.min(d0, d1, d2, d3) > 0)) return Number.POSITIVE_INFINITY;
-  const side = (x: number, y: number, d: number, ex: number, ey: number, ed: number): number =>
-    Math.hypot((ex / ed - x / d) * camera.width, (ey / ed - y / d) * camera.height) / 2;
-  const across = Math.max(side(x0, y0, d0, x1, y1, d1), side(x2, y2, d2, x3, y3, d3));
-  const down = Math.max(side(x0, y0, d0, x2, y2, d2), side(x1, y1, d1, x3, y3, d3));
+  let [across, down] = [0, 0];
+  for (let i = 0; i < 12; i += 3) {
+    const [x = 0, y = 0, d = 0] = clip.subarray(i);
+    const speed = (ex: number, ey: number, ed: number): number =>
+      Math.hypot((ex * d - x * ed) * camera.width, (ey * d - y * ed) * camera.height) / (2 * d * d);
+    across = Math.max(across, speed(x1 - x0, y1 - y0, d1 - d0));
+    down = Math.max(down, speed(x2 - x0, y2 - y0, d2 - d0));
+  }
   return Math.max(
     across / Math.abs((spot.getX(v + 1) - spot.getX(v)) * cut.getZ(v)),
     down / Math.abs((spot.getY(v + 2) - spot.getY(v)) * cut.getW(v)),
@@ -132,6 +139,7 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
     all.bytes += bytes(next) - bytes(scale);
     scale = next;
     // Drawn when three.js reads it, and not kept: a canvas is empty after the graphics process of the browser dies.
+    // three.js takes an image as a level too, which its types do not say.
     const levels: HTMLCanvasElement[] = [];
     for (let times = next; next > 1 && times >= 1; times /= 2)
       Object.defineProperty(levels, levels.length, {
@@ -142,15 +150,23 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
     map.mipmaps = levels;
     map.needsUpdate = true;
   };
+  const leave = (): void => {
+    clearTimeout(leaving);
+    all.left.delete(leave);
+    resize(1);
+  };
   return {
     material,
     hold() {
       looks += 1;
       clearTimeout(leaving);
+      all.left.delete(leave);
     },
     release() {
       looks -= 1;
-      if (looks === 0 && scale > 1) leaving = setTimeout(resize, KEPT, 1);
+      if (looks > 0 || scale === 1) return;
+      all.left.add(leave);
+      leaving = setTimeout(leave, KEPT);
     },
     see(corners, v, camera) {
       if (!camera.turn.free || scale * 2 * Math.max(w, h) > MOST_SIDE) return;
@@ -158,7 +174,9 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
       const wanted = scaleOf(corners, v, camera) / ROOM;
       let next = scale;
       while (next < wanted && next * 2 * Math.max(w, h) <= MOST_SIDE) next *= 2;
-      while (next > scale && all.bytes - bytes(scale) + bytes(next) > MOST_BYTES) next /= 2;
+      const over = (): boolean => all.bytes - bytes(scale) + bytes(next) > MOST_BYTES;
+      if (over()) for (const give of all.left) give();
+      while (next > scale && over()) next /= 2;
       if (next === scale) return;
       camera.turn.free = false;
       resize(next);
@@ -171,7 +189,7 @@ export function vectorOf(
   service: ThreeRendererService,
   source: HTMLImageElement,
 ): Vector | undefined {
-  const all = files.get(service) ?? { known: new Map(), bytes: 0 };
+  const all = files.get(service) ?? { known: new Map(), left: new Set(), bytes: 0 };
   files.set(service, all);
   if (!all.known.has(source))
     all.known.set(source, isSvgPicture(source) ? createVector(service, source, all) : undefined);
