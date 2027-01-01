@@ -1,9 +1,10 @@
 /** `useTiles` of `@gwenjs/renderer-three/backdrop` (#71), read on the pixels. */
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { TilesLook } from "@gwenjs/renderer-three/backdrop";
-import { art, call, compare, DEV, gridOf, mapOf, open, PROD } from "../support/level.js";
+import { art, call, compare, DEV, gridOf, mapOf, open, PROD, settled } from "../support/level.js";
 import type { Sight } from "../support/level.js";
+import { test } from "../support/display.js";
 import { colours, extent, frames } from "../support/screen.js";
 
 const SHEET = art("sheet.png");
@@ -337,7 +338,7 @@ for (const [name, look, says, drawn] of FAULTS) {
     await open(page);
     await call(page, "add", { tiles: [look] });
     await page.waitForLoadState("networkidle");
-    await frames(page);
+    await settled(page);
     expect(await shown(page)).toEqual(drawn.map((tile) => tile > 0));
     if (drawn.length === 0) expect(await extent(page, BACK)).toEqual([]);
     expect(await call(page, "errors")).toEqual([]);

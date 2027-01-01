@@ -1,3 +1,4 @@
+import { useHook } from "#gwen/core";
 import { definePlugin } from "@gwenjs/kit/plugin";
 import type { BuildTilemapPhysicsChunksInput } from "@gwenjs/physics2d/tilemap";
 import type { BackdropStyle, SceneryLook, TilesLook } from "@gwenjs/renderer-three/backdrop";
@@ -76,6 +77,12 @@ export interface BackdropLab {
   plain(url: string): Promise<void>;
   /** The camera moves at each frame from now on. A map of 40 rows fills a view of 720 pixels. */
   drift(): void;
+  /**
+   * Waits until a change made now is whole on the screen. gwen draws a camera between its last two steps:
+   * one step takes the change, the next one ends the move, and a pose can be one step late. So three steps,
+   * then the picture. The number of pictures in it depends on the browser: Firefox draws 120 a second.
+   */
+  settle(): Promise<void>;
   /** No viewport has a camera. */
   blind(): void;
   /** Two viewports, `main` and `right`, half of the screen each. */
@@ -221,6 +228,18 @@ export default definePlugin(() => ({
     let frame = 0;
     lab.drift = () => {
       lab.step = () => lab.look?.(Math.sin((frame += 1) / 30) * 40, 0, 1.2);
+    };
+    let steps = 0;
+    useHook("engine:update", () => void (steps += 1));
+    lab.settle = async () => {
+      const picture = () => new Promise((done) => requestAnimationFrame(done));
+      const end = steps + 3;
+      for (let n = 0; steps < end; n += 1) {
+        if (n === 600) throw new Error(`The game made ${steps - end + 3} steps in ${n} pictures.`);
+        await picture();
+      }
+      await picture();
+      await picture();
     };
     lab.blind = () => cameras.clearFrame();
     lab.split = () => {

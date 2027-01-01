@@ -1,6 +1,7 @@
 /** `useScenery` of `#gwen/backdrop` (#71), read on the pixels. */
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { SceneryLook } from "@gwenjs/renderer-three/backdrop";
+import { test } from "../support/display.js";
 import { art, call, compare, gridOf, mapOf, open } from "../support/level.js";
 import { colours, extent } from "../support/screen.js";
 

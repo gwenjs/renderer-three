@@ -44,8 +44,13 @@ export default defineConfig({
         launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
       },
     },
-    // What each browser does its own way: the size of an SVG that says none.
-    { name: "firefox", testMatch: "**/svg-size.pw.ts", use: { browserName: "firefox" } },
+    // What each browser does its own way: the size of an SVG that says none, and the shader of the maps.
+    {
+      name: "firefox",
+      testMatch: ["svg-size", "tiles", "scenery"].map((name) => `**/${name}.pw.ts`),
+      use: { browserName: "firefox" },
+    },
+    // Known limit: the maps and the scenery are not tested in WebKit here.
     { name: "webkit", testMatch: "**/svg-size.pw.ts", use: { browserName: "webkit" } },
   ],
 });
