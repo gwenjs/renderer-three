@@ -64,6 +64,22 @@ for (const repeat of [undefined, "x", "y", "both"] as const) {
   });
 }
 
+test("no column and no row of a pixelated picture without end is cut, near (0, 0), at 100,000 and at 1,000,000 from it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await open(page);
+  const look = { image: art("sheet.png"), repeat: "both", pixelated: true } as const;
+  await call(page, "add", { scenery: [look] });
+  for (const x of [0, 100_000, 1_000_000])
+    for (const zoom of [1.5, 2.3, 2.5]) {
+      await call(page, "look", x, x, zoom);
+      const { drawn, wrong } = await compare(page, { ...ALL, ...look }, { x, y: x, zoom });
+      expect(wrong, `camera at ${x}, zoom ${zoom}`).toEqual([]);
+      expect(drawn).toBe(1366 * 768);
+    }
+});
+
 test("repeat fills the view of a camera with a perspective, up to the horizon when it sees it", async ({
   page,
 }) => {
