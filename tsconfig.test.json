@@ -7,6 +7,7 @@
     "paths": {
       "#gwen/visual": ["./src/visual.ts"],
       "@gwenjs/renderer-three": ["./src/index.ts"],
+      "@gwenjs/renderer-three/backdrop": ["./src/backdrop.ts"],
       "@gwenjs/renderer-three/module": ["./src/module.ts"],
       "@gwenjs/renderer-three/three": ["./src/three.ts"],
       "@gwenjs/renderer-three/visual": ["./src/visual.ts"]

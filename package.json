@@ -24,6 +24,10 @@
       "types": "./dist/module.d.ts",
       "import": "./dist/module.js"
     },
+    "./backdrop": {
+      "types": "./dist/backdrop.d.ts",
+      "import": "./dist/backdrop.js"
+    },
     "./visual": {
       "types": "./dist/visual.d.ts",
       "import": "./dist/visual.js"
