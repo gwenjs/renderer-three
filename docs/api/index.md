@@ -66,7 +66,7 @@ The service provided under `renderer:three`. Read it with `useService("renderer:
 | `scene` | The three.js `Scene`, from the moment the plugin is installed. |
 | `bind(entity, pose?)` | Binds an entity to one object and returns a `ThreeActorHandle`. `useThree()` calls it for the current actor; call it yourself from a system that has an entity id and no actor. |
 | `resources` | The use counts of the geometries, materials and material textures of the attached objects: `retain(root)` and `release(root, dispose)`. A resource is disposed when its last user releases it with `dispose` true; a resource that was never retained is left alone. |
-| `getLayerElement(name)` | The canvas of the layer. Throws [`RENDERER_THREE:NOT_MOUNTED`](./errors.md#renderer-three-not-mounted) before the mount, and `RENDERER:UNKNOWN_LAYER` for another name. |
+| `getLayerElement(name)` | The canvas of the layer. Throws [`RENDERER_THREE:NOT_MOUNTED`](./errors.md#renderer-three-not-mounted) while the renderer is not mounted, and `RENDERER:UNKNOWN_LAYER` for another name. |
 
 The service also implements the surface contract of the render host (`mount`, `unmount`, `resize`, `renderViews`).
 

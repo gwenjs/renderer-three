@@ -12,9 +12,9 @@ Exécutez dans un navigateur avec WebGL2, ou passez `createRenderer` dans les op
 
 ### RENDERER_THREE:NOT_MOUNTED {#renderer-three-not-mounted}
 
-`ThreeRendererService.getLayerElement` a été appelée avant le montage du renderer : le canvas n'existe pas encore.
+`ThreeRendererService.getLayerElement` a été appelée alors que le renderer n'est pas monté : avant le démarrage du moteur, après son arrêt, ou quand le montage a échoué.
 
-Lisez le canvas après le démarrage du moteur. L'hôte de rendu monte le renderer à `engine:init`.
+Lisez le canvas pendant que le moteur tourne avec le plugin. Si c'est le cas, le montage a échoué : une fonction donnée à `engine.errors.on` avant le démarrage en reçoit la cause.
 
 ### RENDERER_THREE:OBJECT_ALREADY_ATTACHED {#renderer-three-object-already-attached}
 
@@ -32,6 +32,6 @@ Attachez un objet par acteur, ou détachez-le d'abord de l'autre acteur.
 | `RENDERER:IMAGE_LOAD_FAILED` | Sur `engine.errors`, ou depuis `preloadImage` : le fichier d'une image ne charge pas. |
 | `RENDERER:SURFACE_INVALID` | `layers` contient plus d'une couche monde. |
 | `RENDERER:TILES_INVALID` | `useTiles` a reçu une carte fausse, en développement. Sur `engine.errors` : son image montre la faute, ou la carte est trop grande pour la carte graphique, en production aussi. |
-| `RENDERER:UNKNOWN_LAYER` | `getLayerElement` a reçu un nom qui n'est pas une couche. |
+| `RENDERER:UNKNOWN_LAYER` | `getLayerElement` a reçu un nom qui n'est pas une couche. Ce renderer a une seule couche : `world`, ou le nom que vous avez donné à l'option `layer`. |
 
 Les espaces de noms `CORE:` et `RENDERER:` sont documentés sur la page des erreurs des docs GWEN.
