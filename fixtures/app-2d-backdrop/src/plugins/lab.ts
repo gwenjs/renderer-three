@@ -74,6 +74,13 @@ export interface BackdropLab {
   split(): void;
   /** Goes to a scene that draws `scene` in its factory and `system` in a system of its own. */
   push(looks: { readonly scene: TilesLook; readonly system: TilesLook }): Promise<boolean>;
+  /** Opens a modal scene over the level. */
+  cover(): Promise<boolean>;
+  /** Pauses one actor, as a game does. */
+  hold(id: number): void;
+  /** Lets the last one go on. It works while the level is covered. */
+  goOn(): void;
+  /** Leaves the scene on top: the cave or the modal. */
   back(): Promise<boolean>;
 }
 
