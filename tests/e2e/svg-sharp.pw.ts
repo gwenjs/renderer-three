@@ -209,6 +209,34 @@ test("of two views, the one that shows the SVG larger says how large its texture
   expect(await wrong(page, { scale: 1 })).toBeLessThanOrEqual(4);
 });
 
+test("an SVG stretched in one direction, turned, or seen with a perspective grows as the screen asks", async ({
+  page,
+}) => {
+  await start(page);
+  const grown = async (look: ImageLook, props: Partial<PieceProps> = {}): Promise<number[]> => {
+    const id = await draw(page, look, props);
+    const sizes = (await textures(page)).map(({ w }) => w);
+    await call(page, "remove", id);
+    return sizes.filter((w) => w > 40);
+  };
+  expect(await grown({ image: SVG, w: 40, h: 80 }), "4 times its height").toEqual([160]);
+  expect(await grown({ image: SVG, w: 80, h: 20 }), "twice its width").toEqual([80]);
+  expect(await grown({ image: SVG, w: 80, h: 40 }, { turn: 0.7 }), "turned").toEqual([80]);
+  await call(page, "far", 320);
+  expect(await grown({ image: SVG }), "one unit is one pixel").toEqual([]);
+  await call(page, "far", 80);
+  expect(await grown({ image: SVG }), "one unit is four pixels").toEqual([160]);
+});
+
+test("a look that takes another file gives back the memory of the first one", async ({ page }) => {
+  await start(page);
+  const id = await draw(page, { image: SVG, w: 320, h: 160 });
+  expect((await textures(page)).map(({ w }) => w)).toEqual([320]);
+  await call(page, "preload", "/art/40x20.png");
+  await call(page, "changeImage", id, 0, { image: art("40x20.png") });
+  expect((await textures(page)).map(({ w }) => w)).toEqual([40]);
+});
+
 test("after a lost context, an SVG that grew is as sharp as before", async ({ page }) => {
   await start(page);
   await draw(page, { image: SVG, w: 320, h: 160 });
