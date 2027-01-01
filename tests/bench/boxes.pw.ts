@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { frameCost, median, watchFrames } from "./frames.js";
 
 const WAYS = ["boxes", "images", "one", "each"] as const;
-const PASSES = 3;
+const PASSES = 5;
 
 /** The mean time of the frames of a game that draws its crowd in one way. */
 async function crowdCost(page: Page, draw: string): Promise<number> {
