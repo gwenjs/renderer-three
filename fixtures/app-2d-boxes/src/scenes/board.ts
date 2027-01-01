@@ -75,6 +75,9 @@ export const Board = defineScene(
     const errors: string[] = [];
     lab.errors = () => errors;
     engine.errors.on(({ code, context }) => errors.push(`${code} ${String(context?.url)}`));
+    const reasons: string[] = [];
+    lab.reasons = () => reasons;
+    engine.errors.on(({ error }) => reasons.push(String(error)));
     lab.take = (props) => made(() => pool.acquire(props));
     lab.retake = (props) => ids.push(pool.acquire(props)) - 1;
     lab.release = (id) => pool.release(idOf(id));
