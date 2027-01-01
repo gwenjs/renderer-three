@@ -1,12 +1,12 @@
 import { defineActor, defineActorPool, useTransform } from "#gwen/actor";
-import { useTiles } from "@gwenjs/renderer-three/backdrop";
+import { useScenery, useTiles } from "#gwen/backdrop";
 import { useBox } from "@gwenjs/renderer-three/visual";
 import type { DecorProps } from "../plugins/lab.js";
 
 /** An actor that draws what it is given. */
 export const Decor = defineActor(
   "Decor",
-  ({ tiles = [], box, at = [0, 0], spoil = false }: DecorProps) => {
+  ({ tiles = [], scenery = [], box, at = [0, 0], spoil = false }: DecorProps) => {
     useTransform().setPosition(at[0], at[1]);
     if (box !== undefined) useBox(box);
     const made = tiles.map((look) => {
@@ -14,6 +14,7 @@ export const Decor = defineActor(
       const grid: typeof look.grid = Object.create(look.grid);
       return useTiles({ ...look, grid });
     });
+    made.push(...scenery.map((look) => useScenery(look)));
     // The array of the game changes after the call.
     if (spoil) for (const { grid } of tiles) Object.assign(grid.tiles, { 0: 7 });
     return { tiles: made };

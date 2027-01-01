@@ -1,6 +1,6 @@
 import { defineScene, useSystem } from "#gwen/scene";
 import { defineSystem } from "#gwen/system";
-import { useTiles } from "@gwenjs/renderer-three/backdrop";
+import { useTiles } from "#gwen/backdrop";
 import type { BackdropLab } from "../plugins/lab.js";
 
 /** What the spec asks the cave to draw. */

@@ -1,6 +1,6 @@
 /** Drives the game of `fixtures/app-2d-backdrop`, and compares its pixels with the data of a map. */
 import type { Page } from "@playwright/test";
-import type { TileGrid, TilesLook } from "@gwenjs/renderer-three/backdrop";
+import type { SceneryLook, TileGrid, TilesLook } from "@gwenjs/renderer-three/backdrop";
 import type { BackdropLab } from "../../fixtures/app-2d-backdrop/src/plugins/lab.js";
 import { png } from "./png.js";
 import { frames } from "./screen.js";
@@ -23,6 +23,7 @@ const FILES: Record<string, Buffer> = {
   "sheet.png": SHEET,
   "slow.png": SHEET,
   "small.png": sheetOf(8, 6),
+  "one.png": png(16, 16, () => [15, 0, 0, 255]),
   "odd.png": png(40, 20, () => [255, 255, 0, 255]),
 };
 export const art = (name: string) => ({ kind: "image", key: name, url: `/art/${name}` }) as const;
@@ -99,16 +100,23 @@ export interface Sight {
  * The pixels of the canvas that are not those of the data: the background, another tile, and with
  * `pixelated` another pixel of the tile. WebGL puts a corner to a 16th of a pixel: a pixel whose centre
  * is that near of a line can be of either side.
+ * A picture of scenery is the map that holds its tiles in order, over and over with `repeat`.
  * `drawn` counts the pixels that the map covers.
  */
 export async function compare(
   page: Page,
-  { grid, at = [0, 0], parallax = [1, 1], pixelated = false }: TilesLook,
+  {
+    grid,
+    repeat,
+    at = [0, 0],
+    parallax = [1, 1],
+    pixelated = false,
+  }: TilesLook & Omit<SceneryLook, "image">,
   { x = 0, y = 0, zoom = 1, turn = 0, density = 1, from = 0, to }: Sight,
 ): Promise<{ drawn: number; wrong: string[] }> {
   await frames(page);
   const { tiles, mapWidthTiles: columns, mapHeightTiles: rows, tileSizePx: size = 16 } = grid;
-  const given = { tiles: Array.from(tiles), columns, rows, size, at, parallax, pixelated };
+  const given = { tiles: Array.from(tiles), columns, rows, size, repeat, at, parallax, pixelated };
   return page.locator("canvas").evaluate(
     (canvas: HTMLCanvasElement, [map, sight]) => {
       const { width: full, height } = canvas;
@@ -121,11 +129,14 @@ export async function compare(
       const [cos, sin] = [Math.cos(sight.turn) / scale, Math.sin(sight.turn) / scale];
       /** What the data says at a place of the map: the tile, and the pixel in the tile. */
       const told = (u: number, v: number): readonly [number, number, number] => {
-        const [column, row] = [Math.floor(u / map.size), Math.floor(v / map.size)];
+        let [column, row] = [Math.floor(u / map.size), Math.floor(v / map.size)];
+        const over = (place: number, count: number): number => ((place % count) + count) % count;
+        if (map.repeat === "x" || map.repeat === "both") column = over(column, map.columns);
+        if (map.repeat === "y" || map.repeat === "both") row = over(row, map.rows);
         const inside = column >= 0 && row >= 0 && column < map.columns && row < map.rows;
         const tile = inside ? (map.tiles[row * map.columns + column] ?? 0) : 0;
         if (tile === 0) return [0, 0, 255];
-        return [tile * 15, (Math.floor(u) % map.size) * 16, (Math.floor(v) % map.size) * 16];
+        return [tile * 15, over(Math.floor(u), map.size) * 16, over(Math.floor(v), map.size) * 16];
       };
       const step = 1 / 16 / scale;
       const wrong: string[] = [];

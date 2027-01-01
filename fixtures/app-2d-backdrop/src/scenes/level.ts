@@ -2,11 +2,13 @@ import { useActor, useActorLookup, useActorPool } from "#gwen/actor";
 import { useEngine } from "#gwen/core";
 import { defineScene, useScenes } from "#gwen/scene";
 import { onUpdate } from "#gwen/system";
+import { buildTilemapPhysicsChunks } from "@gwenjs/physics2d/tilemap";
 import { preloadImage } from "@gwenjs/renderer-three/visual";
 import { GwenError } from "@gwenjs/schema";
 import type { EntityId } from "@gwenjs/schema";
 import { Decor, DecorPool } from "../actors/decor.js";
 import { lab } from "../plugins/lab.js";
+import type { Sides } from "../plugins/lab.js";
 import { asked } from "./cave.js";
 
 /** The game: the spec asks for what is in it. It sleeps under the cave. */
@@ -41,6 +43,18 @@ export const Level = defineScene(
       );
     lab.add = (props) => made(() => decors.spawn(props));
     lab.remove = (id) => decors.despawn(idOf(id));
+    lab.solid = async (look) => {
+      await lab.add?.({ tiles: [look] });
+      const { chunks, chunkSizeTiles, tileSizePx } = buildTilemapPhysicsChunks(look.grid);
+      const side = chunkSizeTiles * tileSizePx;
+      return chunks.flatMap(({ chunkX, chunkY, colliders }) =>
+        colliders.map(({ hw = 0, hh = 0, offsetX = 0, offsetY = 0 }): Sides => {
+          const x = look.at[0] + chunkX * side + offsetX;
+          const y = look.at[1] + chunkY * side + offsetY;
+          return [x - hw, y - hh, x + hw, y + hh];
+        }),
+      );
+    };
     lab.take = (props) => made(() => pool.acquire(props));
     lab.release = (id) => pool.release(idOf(id));
     lab.set = (id, tiles, change) => lookup.get(idOf(id))?.tiles[tiles]?.set(change);

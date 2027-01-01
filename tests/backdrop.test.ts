@@ -4,7 +4,7 @@ import { defineScene } from "#gwen/scene";
 import type { BackdropEntry } from "@gwenjs/schema";
 import { Raycaster, Vector3 } from "three";
 import { afterEach, describe, expect, expectTypeOf, it } from "vitest";
-import { useTiles } from "../src/backdrop.js";
+import { useScenery, useTiles } from "../src/backdrop.js";
 import type { TilesLook } from "../src/backdrop.js";
 import { closeSessions, openSession, startOn } from "./support/host.js";
 
@@ -18,6 +18,7 @@ const LOOK: TilesLook = {
 describe("useTiles", () => {
   it("is the one of the contract", () => {
     expectTypeOf(useTiles).toEqualTypeOf<BackdropEntry["useTiles"]>();
+    expectTypeOf(useScenery).toEqualTypeOf<BackdropEntry["useScenery"]>();
   });
 
   it("outside a scene, a system and an actor, throws an error that names it, and leaves nothing in the scene", async () => {
