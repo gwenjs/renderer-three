@@ -1,7 +1,7 @@
 import { definePlugin } from "@gwenjs/kit/plugin";
 import type { BuildTilemapPhysicsChunksInput } from "@gwenjs/physics2d/tilemap";
 import type { BackdropStyle, SceneryLook, TilesLook } from "@gwenjs/renderer-three/backdrop";
-import type { BoxLook } from "@gwenjs/renderer-three/visual";
+import type { BoxLook, ImageLook } from "@gwenjs/renderer-three/visual";
 
 /** What one actor draws. A box is a look of `#gwen/visual`, at the place of the actor. */
 export interface DecorProps {
@@ -9,7 +9,10 @@ export interface DecorProps {
   /** After the maps, for `set` too. */
   readonly scenery?: readonly SceneryLook[];
   readonly box?: BoxLook;
+  readonly image?: ImageLook;
   readonly at?: readonly [x: number, y: number];
+  readonly turn?: number;
+  readonly scale?: number;
   /** The actor changes the first tile of each map after the call. */
   readonly spoil?: boolean;
 }

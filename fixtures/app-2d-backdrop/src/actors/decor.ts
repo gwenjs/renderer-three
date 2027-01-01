@@ -1,14 +1,27 @@
 import { defineActor, defineActorPool, useTransform } from "#gwen/actor";
 import { useScenery, useTiles } from "#gwen/backdrop";
-import { useBox } from "@gwenjs/renderer-three/visual";
+import { useBox, useImage } from "@gwenjs/renderer-three/visual";
 import type { DecorProps } from "../plugins/lab.js";
 
 /** An actor that draws what it is given. */
 export const Decor = defineActor(
   "Decor",
-  ({ tiles = [], scenery = [], box, at = [0, 0], spoil = false }: DecorProps) => {
-    useTransform().setPosition(at[0], at[1]);
+  ({
+    tiles = [],
+    scenery = [],
+    box,
+    image,
+    at = [0, 0],
+    turn = 0,
+    scale = 1,
+    spoil = false,
+  }: DecorProps) => {
+    const transform = useTransform();
+    transform.setPosition(at[0], at[1]);
+    transform.rotateTo(turn);
+    transform.scaleTo(scale, scale);
     if (box !== undefined) useBox(box);
+    if (image !== undefined) useImage(image);
     const made = tiles.map((look) => {
       // The fields of a grid can come from its class.
       const grid: typeof look.grid = Object.create(look.grid);
