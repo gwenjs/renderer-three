@@ -144,3 +144,53 @@ it("a look with pixelated does not keep the memory that another look of the file
   await draw(KEPT + 1);
   expect(levels(texture)).toEqual([]);
 });
+
+/** SVG files of 64 by 64. Twelve of them at 1024 fill the 64 MiB, but for 0.3 MiB. */
+const file = (i: number) => ({ kind: "image", key: `f${i}`, url: `/f${i}.svg` }) as const;
+function squares(): void {
+  vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(64);
+  vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(64);
+}
+/** The texture of a file, and its first level: 64, the file as it is, when it has none. */
+const textureOf = (scene: Scene, { url }: { readonly url: string }): Texture => {
+  const found = texturesOf(scene).find(
+    ({ image }) => image instanceof HTMLImageElement && image.src.endsWith(url),
+  );
+  if (found === undefined) throw new Error(`no texture of ${url}`);
+  return found;
+};
+const side = ({ mipmaps = [] }: Texture): number => mipmaps[0]?.width ?? 64;
+
+it("when place is missing, the files that wait leave one by one, the first one left first", async () => {
+  squares();
+  const all = Array.from({ length: 12 }, (_, i) => file(i));
+  const { scene, handles, draw } = await open(all.map((image) => ({ image, w: 512 })));
+  await draw(20);
+  const textures = all.map((image) => textureOf(scene, image));
+  expect(textures.map(side)).toEqual(all.map(() => 1024));
+  for (const i of [2, 0, 1]) {
+    handles[i]?.set({ image: PNG });
+    await draw(1);
+  }
+  handles[3]?.set({ image: file(12) });
+  await draw(3);
+  expect(side(textureOf(scene, file(12)))).toBe(1024);
+  expect(textures.map(side)).toEqual(all.map((_, i) => (i === 2 ? 64 : 1024)));
+});
+
+it("a file that has no place even without those that wait takes nothing from them", async () => {
+  squares();
+  const all = Array.from({ length: 14 }, (_, i) => file(i));
+  const { scene, handles, draw } = await open(
+    all.map((image, i) => ({ image, w: i === 13 ? 64 : 512 })),
+  );
+  await draw(20);
+  const [blocked, small] = [textureOf(scene, file(12)), textureOf(scene, file(13))];
+  expect([side(blocked), side(small)]).toEqual([128, 128]);
+  const freed = vi.fn();
+  small.addEventListener("dispose", freed);
+  handles[13]?.set({ image: PNG });
+  await draw(10);
+  expect(freed).not.toHaveBeenCalled();
+  expect([side(blocked), side(small)]).toEqual([128, 128]);
+});

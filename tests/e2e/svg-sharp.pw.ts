@@ -396,7 +396,8 @@ test("all the SVG of a game take at most 64 MiB, and a file that no look draws l
   // Those that are left keep their texture for a while: a file that is drawn and had no place took some.
   expect((await widths(page)).filter((w) => w > 64).length).toBeGreaterThan(2);
   await draw(page, { image: art("128x128.svg"), w: 1024, h: 1024 });
-  expect((await widths(page)).filter((w) => w > 64)).toEqual([1024, 1024]);
+  expect((await made(page)).at(-1)).toBe(1024);
+  expect(await bytes()).toBeLessThanOrEqual(64 * 2 ** 20 + 15 * 128 * 128 * 4);
 });
 
 test("a PNG never grows, and makes no canvas", async ({ page }) => {
