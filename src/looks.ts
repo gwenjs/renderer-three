@@ -17,8 +17,9 @@ import {
   ShaderMaterial,
   Sphere,
 } from "three";
-import type { IUniform } from "three";
+import type { Camera, IUniform } from "three";
 import { drawWithoutCamera } from "./flat-views.js";
+import { aim, diagonalOf, trim } from "./trim.js";
 import type { ThreeRendererService } from "./types.js";
 
 /** What a look puts in its rectangle. */
@@ -60,6 +61,10 @@ interface Batch {
   room: number;
   /** A quad came, left or changed: its colour and its shape are written again. */
   stale: boolean;
+  /** The first corner of each picture with hard pixels. */
+  readonly hard: number[];
+  /** Those that the last view cut. */
+  readonly cuts: number[];
 }
 
 /** The looks of one renderer. */
@@ -131,14 +136,16 @@ function upload(attribute: BufferAttribute, quads: number): void {
 }
 
 /** One material for each run of quads of one file. The quads that are not drawn do not end a run. */
-function dress({ mesh, quads }: Batch, plain: ShaderMaterial): void {
+function dress({ mesh, quads, hard }: Batch, plain: ShaderMaterial): void {
   mesh.geometry.clearGroups();
   mesh.material = [];
+  hard.length = 0;
   let from = 0;
   const close = (to: number): void =>
     mesh.geometry.addGroup(from * 6, (to - from) * 6, mesh.material.length - 1);
   for (const [index, { shown, paint }] of quads.entries()) {
     const material = paint.picture ?? plain;
+    if (shown && paint.picture !== undefined && paint.spot[4] === 1) hard.push(index * 4);
     if (!shown || material === mesh.material.at(-1)) continue;
     if (mesh.material.length > 0) close(index);
     from = index;
@@ -187,6 +194,24 @@ function write(batch: Batch, poses: TransformReader2D, at: TransformSample2D): v
   batch.stale = false;
 }
 
+/** What the shader reads at the four corners of a quad. */
+function writeSpot(spot: BufferAttribute, v: number, side: Paint["spot"]): void {
+  for (let corner = 0; corner < 4; corner += 1)
+    spot.setXYZ(v + corner, side[corner & 1 ? 2 : 0], side[corner & 2 ? 3 : 1], side[4]);
+}
+
+/** Cut the pictures of `batch` that are `large` in the view that `aim` took. */
+function cutToView({ hard, cuts, place, spot, quads }: Batch, large: number): void {
+  const before = cuts.length;
+  for (const v of cuts) {
+    const side = quads[v / 4]?.paint.spot;
+    if (side !== undefined) writeSpot(spot, v, side);
+  }
+  cuts.length = 0;
+  for (const v of hard) if (diagonalOf(place, v) >= large && trim(place, spot, v)) cuts.push(v);
+  if (before + cuts.length > 0) upload(spot, quads.length);
+}
+
 function createLooks(service: ThreeRendererService, poses: TransformReader2D): Looks {
   const batches = new Map<number, Batch>();
   /** The batches of the orders that nobody uses now: the next order takes one, with its buffers. */
@@ -202,6 +227,13 @@ function createLooks(service: ThreeRendererService, poses: TransformReader2D): L
       write(batch, poses, at);
     }
   };
+  // three.js gives the camera to a LOD, after `updateMatrixWorld` and before it reads the buffers.
+  const update = (camera: Camera): void => {
+    let large: number | undefined;
+    for (const batch of batches.values())
+      if (batch.hard.length > 0) cutToView(batch, (large ??= aim(camera)));
+  };
+  Object.assign(root, { isLOD: true, autoUpdate: true, update });
   let ranks = 0;
 
   const makeBatch = (): Batch => {
@@ -221,6 +253,8 @@ function createLooks(service: ThreeRendererService, poses: TransformReader2D): L
       cut: none,
       room: 0,
       stale: true,
+      hard: [],
+      cuts: [],
     };
   };
   const batchOf = (order: number): Batch => {
