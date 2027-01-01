@@ -23,11 +23,11 @@ import {
   DoubleSide,
   Group,
   Mesh,
-  RedIntegerFormat,
+  RGIntegerFormat,
   ShaderMaterial,
   Sphere,
   Uniform,
-  UnsignedIntType,
+  UnsignedShortType,
   Vector2,
 } from "three";
 import "./augment.js";
@@ -51,9 +51,12 @@ export type {
  * texels in two (the software card of the CI does not). An `endless` axis is as long as what any camera
  * sees: the box of the points where the edges of its view cross the plane of the level.
  * `cameraPosition` is of the camera that draws: one a viewport.
+ * `edge` is the same for all the pixels: a card without a GPU would pay for it at each one.
  */
-const VERTEX = `uniform vec2 at, rest, tile, cells, endless; varying vec2 cell;
-void main() { vec2 start = at + cameraPosition.xy * rest, low = vec2(0.), end = cells * tile, high = end;
+const VERTEX = `uniform vec2 at, rest, tile, cells, endless, size; uniform sampler2D map;
+varying vec2 cell; flat varying vec2 edge;
+void main() { edge = min(.5 * size / vec2(textureSize(map, 0)), .5 * tile);
+vec2 start = at + cameraPosition.xy * rest, low = vec2(0.), end = cells * tile, high = end;
 bool ortho = projectionMatrix[3][3] == 1.; if (ortho || endless != vec2(0.)) {
 mat4 back = inverse(viewMatrix) * inverse(projectionMatrix); vec3 ends[8]; vec2 least = vec2(1e9), most = -least;
 for (int i = 0; i < 8; i++) { vec4 p = back * vec4(vec3(i & 1, i >> 1 & 1, i >> 2) * vec3(2.02, 2.02, 2.) - vec3(1.01, 1.01, 1.), 1.); ends[i] = p.xyz / p.w; }
@@ -72,17 +75,25 @@ gl_Position = projectionMatrix * viewMatrix * vec4(start + place, 0., 1.); }`;
 const fragment = (
   from: string,
 ): string => `precision highp usampler2D; uniform sampler2D map; uniform usampler2D tiles;
-uniform vec2 size, tile, cells, endless; uniform float opacity, hard; varying vec2 cell;
+uniform vec2 size, tile, cells, endless; uniform float opacity, hard; varying vec2 cell; flat varying vec2 edge;
 void main() { vec2 place = mix(clamp(floor(cell), vec2(0.), cells - 1.), floor(cell), endless); ${from}
-vec2 inside = clamp(cell - place, 0., 1.) * tile; vec2 edge = min(.5 * size / vec2(textureSize(map, 0)), .5 * tile);
+vec2 inside = clamp(cell - place, 0., 1.) * tile;
 inside = mix(clamp(inside, edge, tile - edge), min(floor(inside), tile - 1.) + .5, hard);
 gl_FragColor = texture2D(map, (from + inside) / size) * opacity; }`;
 
-/** The numbers of the tiles are one after the other, over the rows of their texture. */
-const TILES =
-  /* @__PURE__ */ fragment(`int i = int(place.y) * int(cells.x) + int(place.x); int side = textureSize(tiles, 0).x;
-int n = int(texelFetch(tiles, ivec2(i % side, i / side), 0).r) - 1; if (n < 0) discard;
-int across = int(size.x) / int(tile.x); vec2 from = vec2(n % across, n / across) * tile;`);
+/** What a texel says when the map has no tile there. */
+const NONE = 65535;
+/**
+ * A texel is the column and the row of a tile in the picture. The texture is the map, or with `LONG`, for a map that
+ * has a side over the limit of the card, its tiles one after the other.
+ */
+const TILES = /* @__PURE__ */ fragment(`
+#ifdef LONG
+int i = int(place.y) * int(cells.x) + int(place.x); int side = textureSize(tiles, 0).x; ivec2 spot = ivec2(i % side, i / side);
+#else
+ivec2 spot = ivec2(place);
+#endif
+uvec2 piece = texelFetch(tiles, spot, 0).rg; if (piece.x == ${NONE}u) discard; vec2 from = vec2(piece) * tile;`);
 
 /** One backdrop, as what draws its picture sees it. */
 interface Layer {
@@ -199,10 +210,10 @@ function useBackdrop(
   return { set };
 }
 
-/** `numbers` as the shader reads them, `side` in a row of the texture. */
-function textureOf(numbers: Uint32Array<ArrayBuffer>, side: number): DataTexture {
-  const rows = numbers.length / side;
-  const texture = new DataTexture(numbers, side, rows, RedIntegerFormat, UnsignedIntType);
+/** The `pieces` as the shader reads them, `side` in a row of the texture. */
+function textureOf(pieces: Uint16Array<ArrayBuffer>, side: number): DataTexture {
+  const rows = pieces.length / 2 / side;
+  const texture = new DataTexture(pieces, side, rows, RGIntegerFormat, UnsignedShortType);
   texture.needsUpdate = true;
   return texture;
 }
@@ -225,9 +236,10 @@ export const useTiles: BackdropEntry["useTiles"] = (look) => {
     // The first drawing knows what the graphics card can hold.
     mesh.onBeforeRender = ({ capabilities: { maxTextureSize } }) => {
       mesh.onBeforeRender = () => {};
-      const side = Math.ceil(Math.sqrt(count));
+      const long = Math.max(columns, rows) > maxTextureSize;
+      const side = long ? Math.ceil(Math.sqrt(count)) : columns;
       if (side > maxTextureSize) {
-        own.tiles.value = textureOf(new Uint32Array(1), 1);
+        own.tiles.value = textureOf(new Uint16Array(2), 1);
         mesh.geometry.setDrawRange(0, 0);
         if (fault !== undefined) return;
         const what = `The map of ${columns} x ${rows} has more than the ${maxTextureSize ** 2} tiles that this graphics card can hold.`;
@@ -236,10 +248,16 @@ export const useTiles: BackdropEntry["useTiles"] = (look) => {
         tell(error.code, error.message, error);
         return;
       }
-      const numbers = new Uint32Array(side * Math.ceil(count / side));
-      for (let i = 0; i < count; i += 1)
-        numbers[i] = getBackdropTile(grid, i % columns, Math.floor(i / columns), picture);
-      own.tiles.value = textureOf(numbers, side);
+      // three.js looks for the program of this first drawing after this call.
+      if (long) Object.assign(mesh.material, { defines: { LONG: 1 } });
+      const across = Math.floor(picture.width / size);
+      const pieces = new Uint16Array(2 * side * Math.ceil(count / side));
+      for (let i = 0; i < count; i += 1) {
+        const tile = getBackdropTile(grid, i % columns, Math.floor(i / columns), picture) - 1;
+        pieces[2 * i] = tile < 0 ? NONE : tile % across;
+        pieces[2 * i + 1] = tile / across;
+      }
+      own.tiles.value = textureOf(pieces, side);
     };
     return true;
   });

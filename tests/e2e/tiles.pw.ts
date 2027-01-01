@@ -138,6 +138,86 @@ test("a layer at 0.5 moves by 50 pixels for 100 at zoom 1, by 100 for 200 at zoo
   }
 });
 
+/** The size of each texture with two whole numbers in a texel, as the game makes them. */
+const watchMaps = (page: Page): Promise<unknown> =>
+  page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype;
+    const { texStorage2D } = proto;
+    const seen: string[] = [];
+    Object.assign(window, { maps: seen });
+    proto.texStorage2D = function (target, levels, format, w, h) {
+      if (format === proto.RG16UI) seen.push(`${w}x${h}`);
+      texStorage2D.call(this, target, levels, format, w, h);
+    };
+  });
+const mapsOf = (page: Page): Promise<unknown> => page.evaluate(() => Reflect.get(window, "maps"));
+
+/** The largest side of a texture, as the game reads it. */
+const limit = (page: Page, most: number): Promise<unknown> =>
+  page.addInitScript((value) => {
+    const proto = WebGL2RenderingContext.prototype;
+    const { getParameter } = proto;
+    proto.getParameter = function limited(name) {
+      return name === proto.MAX_TEXTURE_SIZE ? value : getParameter.call(this, name);
+    };
+  }, most);
+
+for (const [says, columns, rows, texture] of [
+  ["as many columns as the largest side", 64, 40, "64x40"],
+  ["one column more than the largest side", 65, 40, "51x51"],
+  ["one row more than the largest side", 40, 65, "51x51"],
+] as const)
+  test(`a map with ${says} has the right tiles at its four corners and on each side of a change of row`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 200 });
+    await limit(page, 64);
+    await watchMaps(page);
+    await open(page);
+    for (const pixelated of [true, false]) {
+      const look = { grid: gridOf(columns, rows, true), image: SHEET, pixelated } as const;
+      const id = await call(page, "add", { tiles: [look] });
+      for (const x of [0, columns * 8, columns * 16])
+        for (const y of [0, rows * 8, rows * 16])
+          expect(await see(page, look, { x, y, zoom: 1.5 })).toEqual([]);
+      await call(page, "remove", Number(id));
+    }
+    expect(await mapsOf(page)).toEqual([texture, texture]);
+  });
+
+test("a map with one column more than the largest side has the right tiles at both ends when the game compiled its program before", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 200 });
+  await limit(page, 64);
+  // Of each program of a map, in order: is it the one with `LONG`?
+  await page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype;
+    const { shaderSource } = proto;
+    const seen: boolean[] = [];
+    Object.assign(window, { programs: seen });
+    proto.shaderSource = function (shader, source) {
+      if (source.includes("#ifdef LONG")) seen.push(source.includes("#define LONG"));
+      shaderSource.call(this, shader, source);
+    };
+  });
+  await open(page);
+  await call(page, "redraw", "compile");
+  const look = { grid: gridOf(65, 40), image: SHEET } as const;
+  await call(page, "add", { tiles: [look] });
+  for (const x of [0, 65 * 16]) expect(await see(page, look, { x, y: 320 })).toEqual([]);
+  expect(await page.evaluate(() => Reflect.get(window, "programs"))).toEqual([false, true]);
+});
+
+test("a map whose sheet three.js shrinks shows nothing of a neighbour tile", async ({ page }) => {
+  await limit(page, 16);
+  await open(page);
+  const look = { grid: gridOf(16, 16), image: SHEET, at: [-128, -128] } as const;
+  await call(page, "add", { tiles: [look] });
+  for (const zoom of [1, 2, 3.7]) expect(await see(page, look, { zoom, turn: 0.2 })).toEqual([]);
+  expect(problems.splice(0)).toEqual([expect.stringContaining("Texture has been resized")]);
+});
+
 test("a map wider than the largest side of a texture has the right tile at both ends and on each side of a change of row", async ({
   page,
 }) => {
@@ -159,16 +239,6 @@ test("a map wider than the largest side of a texture has the right tile at both 
       expect(await see(page, look, { x: column * 16, y: 24, zoom })).toEqual([]);
 });
 
-/** The limit of the graphics card, as the game reads it: 16, so that a map of 257 tiles is above it. */
-const small = (page: Page): Promise<unknown> =>
-  page.addInitScript(() => {
-    const proto = WebGL2RenderingContext.prototype;
-    const { getParameter } = proto;
-    proto.getParameter = function limit(name) {
-      return name === proto.MAX_TEXTURE_SIZE ? 16 : getParameter.call(this, name);
-    };
-  });
-
 for (const [mode, url] of [
   ["production", PROD],
   ["development", DEV],
@@ -176,7 +246,8 @@ for (const [mode, url] of [
   test(`in ${mode}, a map above the square of the largest side says it once and is not drawn, and one at the limit is`, async ({
     page,
   }) => {
-    await small(page);
+    // A map of 257 tiles is above it.
+    await limit(page, 16);
     await open(page, url);
     await call(page, "add", { tiles: [{ grid: gridOf(257, 1), image: SHEET, at: [-2056, 0] }] });
     await frames(page, 10);
