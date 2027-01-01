@@ -232,7 +232,7 @@ function growing(page: Page) {
     await frames(page, 3);
     const sizes = (await widths(page)).slice(before);
     await call(page, "remove", id);
-    return sizes.filter((w) => w > 40);
+    return sizes.filter((w) => w > Number.parseInt(size, 10));
   };
 }
 
@@ -258,11 +258,13 @@ test("an SVG in front of a camera that leans grows as its near side asks, with a
   for (const lean of [1, -1]) {
     await call(page, "far", 320, lean);
     expect(await grown({}, {}, "40x200"), `near side, lean ${lean}`).toEqual([80]);
+    const turned = { turn: Math.PI / 2 };
+    expect(await grown({}, turned, "200x40"), `near side, turned, lean ${lean}`).toEqual([400]);
     const wide = { w: 400, h: 2000 };
     expect(await grown(wide, {}, "40x200"), `a side behind, lean ${lean}`).toEqual([160]);
-    const behind = { at: [0, -5000 * lean] } as const;
-    expect(await grown(wide, behind, "40x200"), `behind, lean ${lean}`).toEqual([]);
   }
+  await call(page, "far", -320);
+  expect(await grown({ w: 4000, h: 4000 }), "the camera turns its back").toEqual([]);
 });
 
 test("an SVG stretched in one direction and shrunk in the other skips none of its rows", async ({
@@ -311,7 +313,11 @@ test("a look that goes from one SVG to another and back stays sharp, and makes n
   for (const image of files) await turn(image);
   const made = () => page.evaluate(() => window.textures?.made.length);
   const before = await made();
-  for (const image of [...files, ...files]) expect(await turn(image)).toBe(0);
+  for (const image of [...files, ...files, SVG]) expect(await turn(image)).toBe(0);
+  expect(await made()).toBe(before);
+  // The file that is left leaves the card. The one that is drawn stays, although it was left before too.
+  await expect.poll(() => widths(page)).toEqual([320]);
+  await frames(page, 3);
   expect(await made()).toBe(before);
 });
 
@@ -330,9 +336,15 @@ test("after the graphics process of Chromium dies, an SVG that grew is as sharp 
   test.skip(browserName !== "chromium", "no other browser lets a page kill this process");
   await start(page);
   await draw(page, { image: SVG, w: 320, h: 160 });
-  expect(await wrong(page, { scale: 8 })).toBe(0);
+  // This one grows once: three.js asks first for the level that was drawn last.
+  await draw(page, { image: art("40x20-2.svg"), w: 80, h: 40 }, { at: [0, 120] });
+  const check = async (moment: string): Promise<void> => {
+    expect(await wrong(page, { scale: 8 }), `${moment}, 8 times`).toBe(0);
+    expect(await wrong(page, { scale: 2, at: [0, 120] }), `${moment}, twice`).toBe(0);
+  };
+  await check("before");
   await crash(page);
-  expect(await wrong(page, { scale: 8 })).toBe(0);
+  await check("after");
 });
 
 test("of ten files that grow together, one grows in each picture of the game", async ({ page }) => {
