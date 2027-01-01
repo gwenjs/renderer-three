@@ -2,6 +2,7 @@
 /** The texture of an SVG is one for each engine, and its memory comes back (#81). Its pixels: `tests/e2e`. */
 import { defineActor, definePrefab, useActor } from "#gwen/actor";
 import { defineScene, onEnter } from "#gwen/scene";
+import type { ImageLook, VisualHandle } from "@gwenjs/schema";
 import type { Camera, Scene } from "three";
 import { Mesh, ShaderMaterial, Texture } from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -9,6 +10,7 @@ import { preloadImage, useImage } from "../src/visual.js";
 import { closeSessions, navigate, openSession, startOn } from "./support/host.js";
 
 const IMAGE = { kind: "image", key: "ship", url: "/ship.svg" } as const;
+const PNG = { kind: "image", key: "dot", url: "/dot.png" } as const;
 
 // happy-dom loads no file: each one is there at once, 40 by 20.
 beforeEach(() => {
@@ -46,46 +48,99 @@ function texturesOf(scene: Scene): Texture[] {
 const levels = ({ mipmaps }: Texture): (number | undefined)[] =>
   (mipmaps ?? []).map((level) => ("naturalWidth" in level ? 40 : level.width));
 
-it("two engines have each their own texture of an SVG, and a scene that is left gives back what it took", async () => {
-  const open = async (w: number) => {
-    const session = await openSession(true, 60, true);
-    const { engine } = session.handle;
-    await engine.use(
-      session.plugin({ createRenderer: () => ({ ...session.stub.renderer, render }) }),
-    );
-    const Ship = defineActor(
-      "VectorShip",
-      definePrefab([]),
-      () => void useImage({ image: IMAGE, w }),
-    );
-    await engine.use(Ship.plugin);
-    await engine.run(() => preloadImage(IMAGE));
-    const sky = defineScene("sky", () => {
-      const ships = useActor(Ship);
-      onEnter(() => void ships.spawn());
+/** A file without a look keeps its texture for this many pictures of the game. */
+const KEPT = 120;
+
+/** A game with two scenes, which draws its ships on the sky, and nothing in its cave. */
+async function open(looks: readonly ImageLook[]) {
+  const session = await openSession(true, 60, true);
+  const { engine } = session.handle;
+  await engine.use(
+    session.plugin({ createRenderer: () => ({ ...session.stub.renderer, render }) }),
+  );
+  const handles: VisualHandle<ImageLook>[] = [];
+  const Ship = defineActor(
+    "VectorShip",
+    definePrefab([]),
+    (look: ImageLook) => void handles.push(useImage(look)),
+  );
+  await engine.use(Ship.plugin);
+  for (const { image } of looks) await engine.run(() => preloadImage(image));
+  await engine.run(() => preloadImage(PNG));
+  const sky = defineScene("sky", () => {
+    const ships = useActor(Ship);
+    onEnter(() => {
+      for (const look of looks) ships.spawn(look);
     });
-    await startOn(
-      session,
-      sky,
-      defineScene("cave", () => {}),
-    );
-    await session.handle.advance(2, 1 / 60);
-    const { scene } = engine.inject("renderer:three");
-    const [texture] = texturesOf(scene);
-    if (texture === undefined) throw new Error("no texture");
-    return { session, scene, texture };
-  };
+  });
+  await startOn(
+    session,
+    sky,
+    defineScene("cave", () => {}),
+  );
+  const draw = (pictures: number): Promise<void> => session.handle.advance(pictures, 1 / 60);
+  await draw(2);
+  const { scene } = engine.inject("renderer:three");
+  const [texture] = texturesOf(scene);
+  if (texture === undefined) throw new Error("no texture");
+  const freed = vi.fn();
+  texture.addEventListener("dispose", freed);
+  return { session, scene, texture, freed, handles, draw };
+}
+
+it("two engines have each their own texture of an SVG, and a scene that is left gives back what it took", async () => {
   // The screen has two pixels for one unit.
-  const [large, small] = [await open(160), await open(20)];
+  const [large, small] = [
+    await open([{ image: IMAGE, w: 160 }]),
+    await open([{ image: IMAGE, w: 20 }]),
+  ];
   expect(levels(large.texture)).toEqual([320, 160, 80, 40]);
   expect(levels(small.texture)).toEqual([]);
-  const freed = vi.fn();
-  large.texture.addEventListener("dispose", freed);
   await navigate(large.session, (scenes) => scenes.replace("cave"));
   expect(texturesOf(large.scene)).toEqual([]);
-  // Two seconds: a look that comes back before finds the texture.
-  expect(levels(large.texture)).toEqual([320, 160, 80, 40]);
-  await vi.waitFor(() => expect(levels(large.texture)).toEqual([]), 4000);
-  expect(freed).toHaveBeenCalledTimes(1);
+  expect(levels(large.texture), "a look that comes back finds it").toEqual([320, 160, 80, 40]);
+  await large.draw(KEPT);
+  expect(levels(large.texture)).toEqual([]);
+  expect(large.freed).toHaveBeenCalledTimes(1);
   expect(texturesOf(small.scene)).toEqual([small.texture]);
+  expect(small.freed).not.toHaveBeenCalled();
+});
+
+it("an engine that stops gives back at once a texture that waits, and leaves no timer", async () => {
+  const timers = vi.spyOn(globalThis, "setTimeout");
+  const { session, texture, freed, draw } = await open([{ image: IMAGE, w: 160 }]);
+  await navigate(session, (scenes) => scenes.replace("cave"));
+  await draw(2);
+  expect(levels(texture)).toEqual([320, 160, 80, 40]);
+  expect(freed).not.toHaveBeenCalled();
+  await session.handle.engine.stop();
+  expect(freed).toHaveBeenCalled();
+  expect(timers.mock.calls.filter(([, delay = 0]) => delay > 0)).toEqual([]);
+});
+
+it("a look that takes another file gives back the first one, unless it comes back in time", async () => {
+  const { texture, freed, handles, draw } = await open([{ image: IMAGE, w: 160 }]);
+  const [ship] = handles;
+  for (let i = 0; i < 3; i += 1) {
+    ship?.set({ image: PNG });
+    await draw(KEPT - 10);
+    ship?.set({ image: IMAGE });
+    await draw(20);
+  }
+  expect(freed, "it came back each time").not.toHaveBeenCalled();
+  ship?.set({ image: PNG });
+  await draw(KEPT + 1);
+  expect(levels(texture)).toEqual([]);
+  expect(freed).toHaveBeenCalledTimes(1);
+});
+
+it("a look with pixelated does not keep the memory that another look of the file took", async () => {
+  const { texture, handles, draw } = await open([
+    { image: IMAGE, w: 160, pixelated: true },
+    { image: IMAGE, w: 80 },
+  ]);
+  expect(levels(texture)).toEqual([160, 80, 40]);
+  handles[1]?.set({ image: PNG });
+  await draw(KEPT + 1);
+  expect(levels(texture)).toEqual([]);
 });

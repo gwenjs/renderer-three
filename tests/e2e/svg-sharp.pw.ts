@@ -296,15 +296,6 @@ test("an SVG stretched in one direction and shrunk in the other skips none of it
   expect(greys.filter((grey) => grey < 90 || grey > 165)).toEqual([]);
 });
 
-test("a look that takes another file gives back the memory of the first one", async ({ page }) => {
-  await start(page);
-  const id = await draw(page, { image: SVG, w: 320, h: 160 });
-  expect(await widths(page)).toEqual([320]);
-  await call(page, "preload", "/art/40x20.png");
-  await call(page, "changeImage", id, 0, { image: art("40x20.png") });
-  await expect.poll(() => widths(page)).toEqual([40]);
-});
-
 test("a look that goes from one SVG to another and back stays sharp, and makes no new texture", async ({
   page,
 }) => {
@@ -321,10 +312,6 @@ test("a look that goes from one SVG to another and back stays sharp, and makes n
   const made = () => page.evaluate(() => window.textures?.made.length);
   const before = await made();
   for (const image of [...files, ...files, SVG]) expect(await turn(image)).toBe(0);
-  expect(await made()).toBe(before);
-  // The file that is left leaves the card. The one that is drawn stays, although it was left before too.
-  await expect.poll(() => widths(page)).toEqual([320]);
-  await frames(page, 3);
   expect(await made()).toBe(before);
 });
 
@@ -430,15 +417,4 @@ test("with pixelated, an SVG keeps the pixels of its file, also beside a look th
   const before = await page.screenshot({ clip });
   await draw(page, { image: SVG, w: 80, h: 40 }, { at: [0, 120] });
   expect((await page.screenshot({ clip })).equals(before)).toBe(true);
-});
-
-test("a look with pixelated does not keep the memory that another look of the file took", async ({
-  page,
-}) => {
-  await start(page);
-  await draw(page, { image: SVG, w: 320, h: 160, pixelated: true });
-  const id = await draw(page, { image: SVG, w: 80, h: 40 }, { at: [0, 120] });
-  expect(await widths(page)).toEqual([80]);
-  await call(page, "remove", id);
-  await expect.poll(() => widths(page)).toEqual([40]);
 });
