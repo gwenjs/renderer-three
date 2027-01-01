@@ -38,15 +38,16 @@ for (const density of [1, 1.5]) {
   test.describe(`at density ${density}`, () => {
     test.use({ viewport: { width: 640, height: 400 }, deviceScaleFactor: density });
 
-    for (const pixelated of [true, false]) {
-      test(`a map of 200 by 50 shows no gap and nothing of a neighbour tile, ${pixelated ? "hard" : "smooth"}, at any zoom, place and turn of the camera`, async ({
-        page,
-      }) => {
-        await open(page);
-        const look = { ...MAP, pixelated };
-        await call(page, "add", { tiles: [look] });
-        const wrong: string[] = [];
-        for (const zoom of [0.75, 1, 1.5, 2.3, 3.7]) {
+    // One test for each zoom: all of them in one take 30 seconds in WebKit on the CI runner.
+    for (const pixelated of [true, false])
+      for (const zoom of [0.75, 1, 1.5, 2.3, 3.7])
+        test(`a map of 200 by 50 shows no gap and nothing of a neighbour tile, ${pixelated ? "hard" : "smooth"}, at zoom ${zoom}, at any place and turn of the camera`, async ({
+          page,
+        }) => {
+          await open(page);
+          const look = { ...MAP, pixelated };
+          await call(page, "add", { tiles: [look] });
+          const wrong: string[] = [];
           for (const [x, turn] of [
             [0, 0],
             [0.1, 0],
@@ -56,10 +57,8 @@ for (const density of [1, 1.5]) {
             [-37.7, 1.2],
           ] as const)
             wrong.push(...(await see(page, look, { x, y: x / 3, zoom, turn, density })));
-        }
-        expect(wrong).toEqual([]);
-      });
-    }
+          expect(wrong).toEqual([]);
+        });
   });
 }
 
