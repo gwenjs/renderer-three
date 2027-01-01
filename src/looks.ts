@@ -199,13 +199,7 @@ function write(batch: Batch, poses: TransformReader2D, at: TransformSample2D): v
 
 /** Upload the four corners of the quad whose first corner is `v`, and no other. */
 function uploadQuad(attribute: BufferAttribute, v: number): void {
-  const from = v * attribute.itemSize;
-  const to = from + 4 * attribute.itemSize;
-  // One range for the quads that follow each other.
-  const last = attribute.updateRanges.at(-1);
-  if (last !== undefined && from >= last.start && from <= last.start + last.count)
-    last.count = Math.max(last.count, to - last.start);
-  else attribute.addUpdateRange(from, to - from);
+  attribute.addUpdateRange(v * attribute.itemSize, 4 * attribute.itemSize);
   attribute.needsUpdate = true;
 }
 
@@ -258,13 +252,18 @@ function createLooks(service: ThreeRendererService, poses: TransformReader2D): L
   };
   // three.js gives the camera to a LOD, after `updateMatrixWorld` and before it reads the buffers.
   const update = (camera: Camera): void => {
+    // A game can draw the scene itself in the middle of a view, which goes on with these buffers: all of
+    // each picture is right for both.
+    const due = camera instanceof ViewCamera && camera.due;
+    if (due) camera.due = false;
     let large: number | undefined;
     for (const batch of batches.values()) {
-      if (batch.cuts.length > 0) makeWhole(batch);
-      // A game can draw the scene with its own camera in the middle of a view, which goes on with these
-      // buffers: all of each picture is right for both.
-      if (batch.hard.length === 0 || !(camera instanceof ViewCamera)) continue;
-      cutToView(batch, (large ??= aim(camera)));
+      if (batch.cuts.length > 0) {
+        makeWhole(batch);
+        // Another renderer of the game never had what the one of gwen did.
+        if (!due) upload(batch.spot, batch.quads.length);
+      }
+      if (due && batch.hard.length > 0) cutToView(batch, (large ??= aim(camera)));
     }
   };
   Object.assign(root, { isLOD: true, autoUpdate: true, update });

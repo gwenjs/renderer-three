@@ -3,7 +3,6 @@ import type { CanvasBox } from "@gwenjs/renderer-core";
 import { GwenError, RENDERER_CONTRACT_VERSION } from "@gwenjs/schema";
 import type { IGwenLogger, LayerDef, RenderView } from "@gwenjs/schema";
 import { Scene, WebGLRenderer } from "three";
-import type { Camera } from "three";
 import { createBindings } from "./bindings.js";
 import type { PoseReaders } from "./bindings.js";
 import { createResourceCounts, disposeSceneResources } from "./dispose.js";
@@ -31,7 +30,7 @@ export function createThreeService(
   const disposedAt = new WeakMap<Disposable, number>();
   const resources = createResourceCounts((item) => void disposedAt.set(item, draws));
   const bindings = createBindings(scene, readers, resources);
-  const cameras: Camera[] = [];
+  const cameras: ViewCamera[] = [];
   let canvas: HTMLCanvasElement | undefined;
   let gpu: RendererLike | undefined;
   let size: readonly [number, number, number] | undefined;
@@ -141,6 +140,7 @@ export function createThreeService(
         const bottom = canvas.height - end;
         gpu.setViewport(x, bottom, w, end - y);
         gpu.setScissor(x, bottom, w, end - y);
+        camera.due = true;
         gpu.render(scene, camera);
         draws += 1;
       }
