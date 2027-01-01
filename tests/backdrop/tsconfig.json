@@ -1,0 +1,4 @@
+{
+  "extends": "./.gwen/tsconfig.json",
+  "include": ["src", "*.ts", ".gwen/types/**/*.d.ts"]
+}

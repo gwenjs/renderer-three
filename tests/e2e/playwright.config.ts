@@ -6,6 +6,14 @@ if (device === undefined) throw new Error("Desktop Chrome device is absent");
 // Its density is 1, as with no density. A test that starts a browser at another one cannot have it.
 const { deviceScaleFactor: _density, ...desktopChrome } = device;
 
+// No GPU on the CI runner: WebGL runs on SwiftShader.
+const chromium = {
+  ...desktopChrome,
+  launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
+};
+/** The maps and the scenery: half of the time in Chromium, so they have a job of the CI for themselves. */
+const LEVELS = ["scenery", "tiles", "tiles-life"].map((name) => `**/${name}.pw.ts`);
+
 const root = path.resolve(import.meta.dirname, "../..");
 
 export default defineConfig({
@@ -36,14 +44,8 @@ export default defineConfig({
     reuseExistingServer: false,
   })),
   projects: [
-    {
-      name: "chromium",
-      // No GPU on the CI runner: WebGL runs on SwiftShader.
-      use: {
-        ...desktopChrome,
-        launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
-      },
-    },
+    { name: "chromium", testIgnore: LEVELS, use: chromium },
+    { name: "chromium-levels", testMatch: LEVELS, use: chromium },
     // What each browser does its own way: the size of an SVG that says none, and the shader of the maps.
     ...(["firefox", "webkit"] as const).map((browserName) => ({
       name: browserName,
