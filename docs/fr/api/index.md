@@ -184,6 +184,7 @@ export const Meadow = defineScene("meadow", () => {
 - `set` change `at`, `parallax`, `order`, `opacity` et `visible`. Rien n'est dessiné avant l'arrivée de l'image ; ce que `set` a donné avant est gardé.
 - Une carte est un seul appel de dessin, quelle que soit sa taille, et une image avec `repeat` aussi. Un objet opaque de votre jeu est dessiné avant elles toutes : sans `transparent: true` sur son matériau, il est derrière elles.
 - En développement, une carte fausse lève [`RENDERER:TILES_INVALID`](./errors.md), ou l'envoie une fois sur `engine.errors` quand c'est son image qui montre la faute. En production, les tuiles fausses sont vides. Une carte contient au plus autant de tuiles que le carré du plus grand côté d'une texture : 4 millions sur toute carte graphique. Au-dessus, rien n'est dessiné et `RENDERER:TILES_INVALID` arrive sur `engine.errors`, en production aussi.
+- `pixelated: true` garde des pixels nets. Avec une caméra plate qui ne tourne pas, chaque colonne et chaque ligne de l'écran montre une colonne et une ligne de l'image. C'est mesuré aux zooms 1,5, 2,3 et 2,5, avec une caméra à un multiple de 1/8 ou de 1/10 d'unité, et avec une caméra sur des unités entières jusqu'à 263 000 unités de `(0, 0)` pour une carte et 1 000 000 pour une image avec `repeat`. Ailleurs, une colonne peut être coupée en deux, mais c'est rare : 1 vue sur 360.
 
 ## Module
 
