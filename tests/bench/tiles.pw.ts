@@ -31,7 +31,7 @@ async function levelCost(page: Page, way: (typeof WAYS)[number]): Promise<number
   return cost;
 }
 
-test("a map of 100 by 40 tiles against one plain picture over the full screen: the measure, with no limit yet", async ({
+test("a map of 100 by 40 tiles costs at most 2 times one plain picture over the full screen", async ({
   page,
 }) => {
   await watchFrames(page);
@@ -50,4 +50,6 @@ test("a map of 100 by 40 tiles against one plain picture over the full screen: t
   process.stdout.write(
     `TILES_MS ${JSON.stringify({ card, passes, plain, map, times: map / plain })}\n`,
   );
+  expect(plain, "a plain picture costs something").toBeGreaterThan(0);
+  expect(map / plain).toBeLessThanOrEqual(2);
 });
