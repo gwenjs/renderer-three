@@ -9,10 +9,10 @@ import { png } from "../support/png.js";
 import { crash, frames, lose } from "../support/screen.js";
 import { textures, watchTextures } from "../support/textures.js";
 
-/** Two parts side by side: shapes on white, then one red square. Each one is 20 by 20. */
+/** Two parts side by side: shapes on white, one of them thin and on the edge, then one red square. */
 const drawing = (w: number, h: number): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 40 20" preserveAspectRatio="none">` +
-  `<rect width="20" height="20" fill="#fff"/><path d="M0 0h10v10H0zM12 2h6v1h-6z"/><circle cx="10" cy="15" r="4" fill="#00f"/>` +
+  `<rect width="20" height="20" fill="#fff"/><path d="M0 0h10v10H0zM12 2h6v1h-6zM0 12h.25v4H0z"/><circle cx="10" cy="15" r="4" fill="#00f"/>` +
   `<rect x="20" width="20" height="20" fill="#f00"/></svg>`;
 
 /** Rows of one pixel, black then white. */
@@ -223,6 +223,10 @@ test("of two views, the one that shows the SVG larger says how large its texture
   expect(await wrong(page, { scale: 1 })).toBeLessThanOrEqual(4);
 });
 
+/** The widths of all the textures that the page made, those that it gave back too. */
+const made = (page: Page): Promise<number[]> =>
+  page.evaluate(() => (window.textures?.made ?? []).map(({ w }) => w));
+
 /** Draws a look of a new file, and says how wide its texture gets. Nothing: it does not grow. */
 function growing(page: Page) {
   let file = 0;
@@ -232,10 +236,10 @@ function growing(page: Page) {
     size = "40x20",
   ): Promise<number[]> => {
     file += 1;
-    const before = (await widths(page)).length;
+    const before = (await made(page)).length;
     const id = await draw(page, { ...look, image: art(`${size}-${file}.svg`) }, props);
     await frames(page, 3);
-    const sizes = (await widths(page)).slice(before);
+    const sizes = (await made(page)).slice(before);
     await call(page, "remove", id);
     return sizes.filter((w) => w > Number.parseInt(size, 10));
   };
@@ -267,6 +271,9 @@ test("an SVG in front of a camera that leans grows as its near side asks, with a
     expect(await grown({}, corner, "200x200"), `near corner, lean ${lean}`).toEqual([400]);
     const turned = { turn: Math.PI / 2 };
     expect(await grown({}, turned, "200x40"), `near side, turned, lean ${lean}`).toEqual([400]);
+    // The screen shows a height larger near the camera by the square of the distance.
+    const tall = grown({ w: 40, h: 100 }, { at: [0, -50 * lean] }, "80x40");
+    expect(await tall, `near corner of a tall one, lean ${lean}`).toEqual([320]);
     const wide = { w: 400, h: 2000 };
     expect(await grown(wide, {}, "40x200"), `a side behind, lean ${lean}`).toEqual([160]);
   }
@@ -309,10 +316,9 @@ test("a look that goes from one SVG to another and back stays sharp, and makes n
     return wrong(page, { scale: 8 });
   };
   for (const image of files) await turn(image);
-  const made = () => page.evaluate(() => window.textures?.made.length);
-  const before = await made();
+  const before = await made(page);
   for (const image of [...files, ...files, SVG]) expect(await turn(image)).toBe(0);
-  expect(await made()).toBe(before);
+  expect(await made(page)).toEqual(before);
 });
 
 test("after a lost context, an SVG that grew is as sharp as before", async ({ page }) => {
