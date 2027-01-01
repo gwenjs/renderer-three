@@ -24,6 +24,8 @@ export interface BoardLab {
   preload(url: string): Promise<string | undefined>;
   /** The codes and the urls that came on `engine.errors`. */
   errors(): readonly string[];
+  /** Why: the error that each of them brings, as a text. */
+  reasons(): readonly string[];
   /** Takes an actor out of a pool of the board, and gives it back. */
   take(props: PieceProps): Promise<number>;
   release(id: number): void;
