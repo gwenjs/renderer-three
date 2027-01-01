@@ -184,11 +184,13 @@ test("the texture grows when the screen asks for it, up to 1024 pixels, and a la
   const id = await draw(page, { image: SVG });
   expect(await sizes()).toEqual(["40x20 1"]);
   await call(page, "look", 0, 1.5);
-  expect(await sizes(), "zoom 1.5").toEqual(["80x40 2"]);
+  // The camera moves at the next step of the game, which can take more pictures than `call` waits for.
+  await expect.poll(sizes, "zoom 1.5").toEqual(["80x40 2"]);
   await call(page, "look", 0, 1);
+  await frames(page, 6);
   expect(await sizes(), "it never gets smaller").toEqual(["80x40 2"]);
   await call(page, "look", 0, 500);
-  expect(await sizes(), "zoom 500").toEqual(["640x320 5"]);
+  await expect.poll(sizes, "zoom 500").toEqual(["640x320 5"]);
   await call(page, "remove", id);
   await call(page, "look", 0, 1);
   await draw(page, { image: art("2000x1000.svg"), w: 4000, h: 2000 });
@@ -204,7 +206,7 @@ test("an SVG out of the view does not grow, and grows when it comes in", async (
   await draw(page, { image: SVG, w: 320, h: 160 }, { at: [500, 0] });
   expect(await widths(page)).not.toContain(320);
   await call(page, "look", 500);
-  expect(await widths(page)).toEqual([320]);
+  await expect.poll(() => widths(page)).toEqual([320]);
 });
 
 test("of two views, the one that shows the SVG larger says how large its texture is", async ({
@@ -213,7 +215,7 @@ test("of two views, the one that shows the SVG larger says how large its texture
   await start(page);
   await draw(page, { image: SVG });
   await call(page, "minimap", 4);
-  expect(await widths(page)).toEqual([160]);
+  await expect.poll(() => widths(page)).toEqual([160]);
   // 4 in WebKit, as above.
   expect(await wrong(page, { scale: 1 })).toBeLessThanOrEqual(4);
 });
