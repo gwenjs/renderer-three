@@ -250,20 +250,25 @@ function createLooks(service: ThreeRendererService, poses: TransformReader2D): L
       write(batch, poses, at);
     }
   };
+  /** The last drawing of the scene was not the one of a view of gwen. */
+  let foreign = false;
   // three.js gives the camera to a LOD, after `updateMatrixWorld` and before it reads the buffers.
   const update = (camera: Camera): void => {
     // A game can draw the scene itself in the middle of a view, which goes on with these buffers: all of
     // each picture is right for both.
     const due = camera instanceof ViewCamera && camera.due;
     if (due) camera.due = false;
+    // Another renderer of the game can have missed what the last one sent: three.js forgets it.
+    const all = foreign || !due;
+    foreign = !due;
     let large: number | undefined;
     for (const batch of batches.values()) {
-      if (batch.cuts.length > 0) {
-        makeWhole(batch);
-        // Another renderer of the game never had what the one of gwen did.
-        if (!due) upload(batch.spot, batch.quads.length);
-      }
-      if (due && batch.hard.length > 0) cutToView(batch, (large ??= aim(camera)));
+      if (batch.cuts.length + batch.hard.length === 0) continue;
+      makeWhole(batch);
+      if (due) cutToView(batch, (large ??= aim(camera)));
+      if (!all) continue;
+      upload(batch.place, batch.quads.length);
+      upload(batch.spot, batch.quads.length);
     }
   };
   Object.assign(root, { isLOD: true, autoUpdate: true, update });
