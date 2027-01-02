@@ -49,6 +49,19 @@ function linksOf(text: string): [string, string][] {
   ]);
 }
 
+describe("docs: the numbers of a look", () => {
+  it.each(LANGS)(
+    "$lang: the page of the looks says what is refused, and that a size of 0 is not",
+    ({ dir }) => {
+      const text = readText(`${dir}/api/index.md`);
+      const said = text.split("\n").find((line) => line.includes("RENDERER:LOOK_INVALID"));
+      for (const part of ["`set`", "`NaN`", "`frame`", "`repeat`", "`flipX`", "`w`", "`h`", " 0 "])
+        expect(said, part).toContain(part);
+      expect(readText(`${dir}/api/errors.md`)).toContain("| `RENDERER:LOOK_INVALID` |");
+    },
+  );
+});
+
 describe("docs: fr errors page", () => {
   it("has one anchor per RENDERER_THREE: code, on the fragment the error links to", () => {
     const text = readText("docs/fr/api/errors.md");

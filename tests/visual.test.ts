@@ -19,7 +19,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Mesh } from "../src/three.js";
 import type { Scene } from "../src/three.js";
 import { preloadImage, useBox, useImage } from "../src/visual.js";
-import type { AssetRef, BoxLook, HexColor } from "../src/visual.js";
+import type { AssetRef, BoxLook, HexColor, ImageLook } from "../src/visual.js";
 import { closeSessions, navigate, openSession, startOn } from "./support/host.js";
 
 afterEach(closeSessions);
@@ -118,6 +118,107 @@ describe("useBox", () => {
       expect(tone(scene)).toEqual([0, 1, 0, 0.5]);
     },
   );
+
+  it.skipIf(!__GWEN_DEV__)(
+    "in development, each wrong number of a look throws with the function, the field and the value, at the call and in set",
+    async () => {
+      const session = await openSession();
+      const { engine } = session.handle;
+      await engine.use(session.plugin());
+      type Numbers = Partial<Pick<ImageLook, "w" | "h" | "anchor" | "order" | "opacity">> &
+        Pick<ImageLook, "frame" | "repeat">;
+      let set: ((change: Numbers) => void) | undefined;
+      const Drawn = defineActor(
+        "VisualNumbers",
+        ({ name, look }: { name: "useBox" | "useImage"; look: Numbers }) => {
+          ({ set } =
+            name === "useBox" ? useBox({ ...LOOK, ...look }) : useImage({ image: IMAGE, ...look }));
+        },
+      );
+      await engine.use(Drawn.plugin);
+      const spawn = (name: "useBox" | "useImage", look: Numbers = {}) =>
+        engine.run(() => useActor(Drawn).spawn({ name, look }));
+      const service = engine.inject("renderer:three");
+      const { scene, renderViews } = service;
+      const track = vi.spyOn(engine.inject("transform:2d"), "track");
+      // The very first look of this renderer, which would prepare its views.
+      expect(() => spawn("useBox", { w: Number.NaN })).toThrow("useBox: w is NaN.");
+      expect(service.renderViews, "the views are as before").toBe(renderViews);
+      const both = ["useBox", "useImage"] as const;
+      type Case = readonly [name: "useBox" | "useImage", look: Numbers, fault: string];
+      const cases: readonly Case[] = [
+        ...both.flatMap((name): Case[] => [
+          [name, { w: Number.NaN }, "w is NaN"],
+          [name, { h: Number.POSITIVE_INFINITY }, "h is Infinity"],
+          [name, { anchor: [Number.NaN, 0.5] }, "anchor.x is NaN"],
+          [name, { order: Number.NaN }, "order is NaN"],
+          [name, { opacity: Number.NEGATIVE_INFINITY }, "opacity is -Infinity"],
+        ]),
+        ["useImage", { w: -40 }, "w is -40"],
+        ["useImage", { frame: [0, Number.NaN, 20, 10] }, "frame.y is NaN"],
+        ["useImage", { frame: [0, 0, 0, 5] }, "frame.w is 0"],
+        ["useImage", { repeat: [-20, 10] }, "repeat.w is -20"],
+      ];
+      for (const [name, look, fault] of cases) {
+        const refused = expect.objectContaining({
+          code: "RENDERER:LOOK_INVALID",
+          message: expect.stringContaining(`${name}: ${fault}.`),
+        });
+        expect(() => spawn(name, look), `${name} ${fault}`).toThrow(refused);
+        expect(scene.children, `${name} ${fault}: nothing is left`).toEqual([]);
+        expect(track, `${name} ${fault}: no pose is held`).not.toHaveBeenCalled();
+        const id = spawn(name);
+        expect(() => set?.(look), `set of ${name}, ${fault}`).toThrow(refused);
+        engine.run(() => useActor(Drawn).despawn(id));
+        track.mockClear();
+      }
+    },
+  );
+
+  it.skipIf(!__GWEN_DEV__)(
+    "a refused set leaves the look as it was, and the next one works",
+    async () => {
+      const session = await openSession();
+      const { engine } = session.handle;
+      await engine.use(session.plugin());
+      let box: ReturnType<typeof useBox> | undefined;
+      const Box = defineActor("VisualKept", () => {
+        box = useBox({ w: 40, h: 20, color: "#0f0" });
+      });
+      await engine.use(Box.plugin);
+      engine.run(() => useActor(Box).spawn());
+      const { scene } = engine.inject("renderer:three");
+      const before = [-20, -10, 20, -10, -20, 10, 20, 10];
+      expect(corners(scene)).toEqual(before);
+      expect(() => box?.set({ w: Number.NaN, h: 5, opacity: 0.5 })).toThrow("useBox: w is NaN.");
+      expect(corners(scene)).toEqual(before);
+      expect(tone(scene)).toEqual([0, 1, 0, 1]);
+      box?.set({ h: 10 });
+      expect(corners(scene)).toEqual([-20, -5, 20, -5, -20, 5, 20, 5]);
+    },
+  );
+
+  it("a size of 0 draws nothing and a negative side of a box draws it, both with no error", async () => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin());
+    const errors: unknown[] = [];
+    engine.errors.on((error) => errors.push(error));
+    let box: ReturnType<typeof useBox> | undefined;
+    const Box = defineActor("VisualSides", () => {
+      box = useBox({ w: 0, h: 20, color: "#0f0" });
+      for (const size of [{ w: 0 }, { h: 0 }]) useImage({ image: IMAGE, ...size }).set(size);
+    });
+    await engine.use(Box.plugin);
+    engine.run(() => useActor(Box).spawn());
+    const { scene } = engine.inject("renderer:three");
+    expect(corners(scene)).toEqual([0, -10, 0, -10, 0, 10, 0, 10]);
+    box?.set({ w: 40, h: 0 });
+    expect(corners(scene)).toEqual([-20, 0, 20, 0, -20, 0, 20, 0]);
+    box?.set({ w: -40, h: 20 });
+    expect(corners(scene)).toEqual([20, -10, -20, -10, 20, 10, -20, 10]);
+    expect(errors).toEqual([]);
+  });
 
   it.skipIf(__GWEN_DEV__)(
     "in production, a colour with more digits keeps its red, green and blue",

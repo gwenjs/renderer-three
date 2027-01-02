@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 /** The code of the game whose only file is `source`, with this package in its `node_modules`. */
-async function gameCode(source: string): Promise<string> {
+async function gameCode(source: string, dev = false): Promise<string> {
   const game = mkdtempSync(path.join(tmpdir(), "renderer-three-bundle-"));
   games.push(game);
   mkdirSync(path.join(game, "node_modules/@gwenjs"), { recursive: true });
@@ -26,6 +26,7 @@ async function gameCode(source: string): Promise<string> {
     configFile: false,
     logLevel: "silent",
     resolve: { alias: engineEntryAliases() },
+    define: { __GWEN_DEV__: String(dev) },
     build: { write: false, rollupOptions: { input } },
   });
   if (!("output" in result)) throw new Error("one build, one output");
@@ -63,6 +64,17 @@ describe("a game that imports the package and lists no module", () => {
     expect(marks.map((mark) => [image.includes(mark), box.includes(mark)])).toEqual(
       marks.map(() => [true, false]),
     );
+  }, 60_000);
+
+  it("a game with looks holds the check of their numbers in development, and nothing of it in production", async () => {
+    const source = `import { useBox, useImage } from "@gwenjs/renderer-three/visual";\nconsole.log(useBox, useImage);\n`;
+    const holds = async (dev: boolean): Promise<boolean> => {
+      const code = await gameCode(source, dev);
+      // The code of the looks is there in both.
+      expect(code).toContain("textureSize");
+      return /Give a (finite )?number|mirror it with/.test(code);
+    };
+    expect([await holds(true), await holds(false)]).toEqual([true, false]);
   }, 60_000);
 
   it("a game that draws pictures holds no code of the maps, and one that draws a map does", async () => {
