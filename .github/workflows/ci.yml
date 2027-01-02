@@ -104,8 +104,9 @@ jobs:
             --cmd "pnpm build" \
             --cmd "pnpm exec playwright install --with-deps ${{ matrix.browser }}" \
             "${suites[@]}"
+      # A job that reaches `timeout-minutes` is cancelled, not failed: the tests that failed before the cut have a report too.
       - name: Upload Playwright results
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: e2e-results-${{ matrix.id }}
