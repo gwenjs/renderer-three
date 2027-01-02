@@ -117,7 +117,7 @@ The class of every error of the plugin. Its `docsUrl` points at the anchor of it
 
 ## The visual entry {#the-visual-entry}
 
-`@gwenjs/renderer-three/visual` draws the boxes and the pictures of a 2D game: `useBox(look)` and `useImage(look)`, called in the factory of an actor. Outside of one they throw `CORE:OUTSIDE_ACTOR_CONTEXT` with their name. In development, a colour that is not `#rgb` or `#rrggbb` throws `RENDERER:COLOR_INVALID`. The entry also exports [`preloadImage`](#the-pictures) and the types `AssetRef`, `BoxLook`, `HexColor`, `ImageLook`, `VisualHandle` and `VisualStyle`.
+`@gwenjs/renderer-three/visual` draws the boxes and the pictures of a 2D game: `useBox(look)` and `useImage(look)`, called in the factory of an actor. Outside of one they throw `CORE:OUTSIDE_ACTOR_CONTEXT` with their name. In development, a colour that is not `#rgb` or `#rrggbb` throws `RENDERER:COLOR_INVALID`, and a wrong number throws `RENDERER:LOOK_INVALID`, at the call and in `set`: `NaN` or an infinite value in any field, a side of `frame` or `repeat` that is not over 0, and a negative `w` or `h` of a picture, which `flipX` and `flipY` mirror. After a `set` that throws, the look is drawn as before. A `w` or `h` of 0 draws nothing, with no message, and a negative side of a box is drawn on the other side of its anchor. The entry also exports [`preloadImage`](#the-pictures) and the types `AssetRef`, `BoxLook`, `HexColor`, `ImageLook`, `VisualHandle` and `VisualStyle`.
 
 ```ts
 import { defineActor, useTransform } from "@gwenjs/core/actor";
@@ -144,7 +144,7 @@ A box or a picture follows the actor: place, rotation and scale. With no transfo
 
 - With no `w` and no `h`, one unit is one pixel of the part. With one of them, the other keeps the ratio. `set({ frame })` computes again a side that you never gave.
 - `repeat: [w, h]` fills the box with copies of the part, each of this size. The first one is at the top left of the box, and the last ones are cut at its edges. A side of the box that you do not give is that side of one copy.
-- With a side of zero or less, for the box, the part or a copy, nothing is drawn.
+- With a side of zero or less, for the box, the part or a copy, nothing is drawn. In development, only a `w` or an `h` of 0 is taken: the other ones throw.
 - `flipX` and `flipY` mirror the whole box, copies included, and do not move it.
 - `tint` multiplies the values of the file, as CSS does. `undefined` takes it off.
 - A part never takes the colour of the part beside it in the file. The filter is linear; `pixelated: true` keeps hard pixels, for the life of the look. When neither the picture nor its flat camera turns, each column and each row of the screen shows one column and one row of the file. With a perspective, or when your game draws the scene itself in the middle of a view, a few pixels of a large picture can show the next one.

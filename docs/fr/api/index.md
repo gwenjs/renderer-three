@@ -117,7 +117,7 @@ La classe de toutes les erreurs du plugin. Son `docsUrl` pointe vers l'ancre de 
 
 ## L'entrée visual {#l-entree-visual}
 
-`@gwenjs/renderer-three/visual` dessine les boîtes et les images d'un jeu 2D : `useBox(look)` et `useImage(look)`, appelés dans la factory d'un acteur. En dehors, ils lèvent `CORE:OUTSIDE_ACTOR_CONTEXT` avec leur nom. En développement, une couleur qui n'est pas `#rgb` ou `#rrggbb` lève `RENDERER:COLOR_INVALID`. L'entrée exporte aussi [`preloadImage`](#les-images) et les types `AssetRef`, `BoxLook`, `HexColor`, `ImageLook`, `VisualHandle` et `VisualStyle`.
+`@gwenjs/renderer-three/visual` dessine les boîtes et les images d'un jeu 2D : `useBox(look)` et `useImage(look)`, appelés dans la factory d'un acteur. En dehors, ils lèvent `CORE:OUTSIDE_ACTOR_CONTEXT` avec leur nom. En développement, une couleur qui n'est pas `#rgb` ou `#rrggbb` lève `RENDERER:COLOR_INVALID`, et un nombre faux lève `RENDERER:LOOK_INVALID`, à l'appel et dans `set` : `NaN` ou une valeur infinie dans n'importe quel champ, un côté de `frame` ou de `repeat` qui n'est pas au-dessus de 0, et un `w` ou un `h` négatif pour une image, que `flipX` et `flipY` retournent. Après un `set` qui lève, le look est dessiné comme avant. Un `w` ou un `h` de 0 ne dessine rien, sans message, et un côté négatif d'une boîte est dessiné de l'autre côté de son ancre. L'entrée exporte aussi [`preloadImage`](#les-images) et les types `AssetRef`, `BoxLook`, `HexColor`, `ImageLook`, `VisualHandle` et `VisualStyle`.
 
 ```ts
 import { defineActor, useTransform } from "@gwenjs/core/actor";
@@ -144,7 +144,7 @@ Une boîte ou une image suit l'acteur : place, rotation et échelle. Sans transf
 
 - Sans `w` ni `h`, une unité vaut un pixel de la partie. Avec un seul des deux, l'autre garde le rapport. `set({ frame })` recalcule un côté que vous n'avez jamais donné.
 - `repeat: [w, h]` remplit la boîte de copies de la partie, chacune de cette taille. La première est en haut à gauche de la boîte, et les dernières sont coupées à ses bords. Un côté de la boîte que vous ne donnez pas est celui d'une copie.
-- Avec un côté de zéro ou moins, pour la boîte, la partie ou une copie, rien n'est dessiné.
+- Avec un côté de zéro ou moins, pour la boîte, la partie ou une copie, rien n'est dessiné. En développement, seul un `w` ou un `h` de 0 est accepté : les autres lèvent une erreur.
 - `flipX` et `flipY` retournent toute la boîte, copies comprises, et ne la déplacent pas.
 - `tint` multiplie les valeurs du fichier, comme le fait CSS. `undefined` l'enlève.
 - Une partie ne prend jamais la couleur de sa voisine dans le fichier. Le filtre est linéaire ; `pixelated: true` garde des pixels nets, pour la vie du look. Quand ni l'image ni sa caméra plate ne tournent, chaque colonne et chaque ligne de l'écran montre une colonne et une ligne du fichier. Avec une perspective, ou quand votre jeu dessine lui-même la scène au milieu d'une vue, quelques pixels d'une grande image peuvent montrer le voisin.
