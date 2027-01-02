@@ -79,24 +79,23 @@ for (const [width, height] of [
   });
 }
 
-test("a tile is the one of the data with any size of tile and of sheet, 0 is no tile, and a side of 1 is drawn", async ({
-  page,
-}) => {
-  await open(page);
-  for (const [columns, rows, size, name] of [
-    [40, 30, 16, "sheet.png"],
-    [1, 200, 16, "sheet.png"],
-    [200, 1, 16, "sheet.png"],
-    [90, 70, 6, "small.png"],
-  ] as const) {
+for (const [columns, rows, size, name] of [
+  [40, 30, 16, "sheet.png"],
+  [1, 200, 16, "sheet.png"],
+  [200, 1, 16, "sheet.png"],
+  [90, 70, 6, "small.png"],
+] as const)
+  test(`a tile of a map of ${columns} by ${rows} tiles of ${size} pixels is the one of the data, and 0 is no tile`, async ({
+    page,
+  }) => {
+    await open(page);
+    await call(page, "preload", art(name).url);
     const grid = { ...gridOf(columns, rows, true), tileSizePx: size };
     const at = [(-columns * size) / 2, (-rows * size) / 2] as const;
     const look = { grid, image: art(name), at, pixelated: true };
-    const id = await call(page, "add", { tiles: [look] });
+    await call(page, "add", { tiles: [look] });
     for (const zoom of [0.75, 1, 1.5, 2]) expect(await see(page, look, { zoom })).toEqual([]);
-    await call(page, "remove", Number(id));
-  }
-});
+  });
 
 test("one draw call for a map, for two sizes of it, in the middle, at a corner and outside", async ({
   page,
@@ -235,26 +234,26 @@ test("a map whose sheet three.js shrinks shows nothing of a neighbour tile", asy
   expect(problems.splice(0)).toEqual([expect.stringContaining("Texture has been resized")]);
 });
 
-test("a map wider than the largest side of a texture has the right tile at both ends and on each side of a change of row", async ({
-  page,
-}) => {
-  // An odd side puts the centres of the pixels on the lines between the texels.
-  await page.setViewportSize({ width: 641, height: 121 });
-  await open(page);
-  const most = await page.evaluate(() => {
-    const gl = new OffscreenCanvas(1, 1).getContext("webgl2");
-    return gl?.getParameter(gl.MAX_TEXTURE_SIZE);
-  });
-  const columns = Number(most) + 100;
-  expect(columns).toBeGreaterThan(2048);
-  const look = { grid: gridOf(columns, 3), image: SHEET, pixelated: true } as const;
-  await call(page, "add", { tiles: [look] });
-  // The texture is a square: its rows change every `side` tiles, so the view holds one at 50 tiles or less.
-  const side = Math.ceil(Math.sqrt(columns * 3));
-  for (const column of [0, side, side * 2, Math.floor(columns / 2), columns])
-    for (const zoom of [1, 1.5, 2.3, 2.5])
+for (const zoom of [1, 1.5, 2.3, 2.5])
+  test(`a map wider than the largest side of a texture has the right tile at both ends and on each side of a change of row, at zoom ${zoom}`, async ({
+    page,
+  }) => {
+    // An odd side puts the centres of the pixels on the lines between the texels.
+    await page.setViewportSize({ width: 641, height: 121 });
+    await open(page);
+    const most = await page.evaluate(() => {
+      const gl = new OffscreenCanvas(1, 1).getContext("webgl2");
+      return gl?.getParameter(gl.MAX_TEXTURE_SIZE);
+    });
+    const columns = Number(most) + 100;
+    expect(columns).toBeGreaterThan(2048);
+    const look = { grid: gridOf(columns, 3), image: SHEET, pixelated: true } as const;
+    await call(page, "add", { tiles: [look] });
+    // The texture is a square: its rows change every `side` tiles, so the view holds one at 50 tiles or less.
+    const side = Math.ceil(Math.sqrt(columns * 3));
+    for (const column of [0, side, side * 2, Math.floor(columns / 2), columns])
       expect(await see(page, look, { x: column * 16, y: 24, zoom })).toEqual([]);
-});
+  });
 
 for (const [mode, url] of [
   ["production", PROD],

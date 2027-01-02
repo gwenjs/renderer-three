@@ -136,19 +136,29 @@ test("an SVG has its size from its first picture, also when its file comes after
   expect(await call(page, "errors")).toEqual([]);
 });
 
-test("an SVG grows for the view that shows it larger, and not for one that does not show it", async ({
-  page,
-}) => {
+/** The left view is far from the file and sees it 8 times as large. The right one sees it twice as large. */
+async function apart(page: Page): Promise<void> {
   await start(page);
   await call(page, "split");
   await call(page, "look", 500, 0, 8);
   await call(page, "look", 0, 0, 2, 0, "right");
-  for (const [way, props] of WAYS) {
+}
+
+for (const [way, props] of WAYS)
+  test(`an SVG in ${way} does not grow for a large view that does not show it`, async ({
+    page,
+  }) => {
+    await apart(page);
     const id = await draw(page, props);
-    expect(await widths(page), `${way}, out of the large view`).toEqual([80]);
+    expect(await widths(page), "out of the large view").toEqual([80]);
     await call(page, "remove", id);
-    await expect.poll(() => widths(page), `${way} left`).toEqual([]);
-  }
+    await expect.poll(() => widths(page), "it left").toEqual([]);
+  });
+
+test("an SVG grows for the view that shows it larger, by its parallax or without end", async ({
+  page,
+}) => {
+  await apart(page);
   // Half as fast as the camera: at 500, it is 250 to the left. Without end, it is in any view.
   const near = await draw(page, { scenery: [{ ...SCENERY, at: [230, -10], parallax: [0.5, 1] }] });
   expect(await widths(page), "parallax").toEqual([320]);
@@ -158,18 +168,21 @@ test("an SVG grows for the view that shows it larger, and not for one that does 
   expect(await widths(page), "without end").toEqual([320]);
 });
 
-test("with a perspective, an SVG grows as its near side asks, also in a view that leans to the horizon", async ({
+for (const [way, props] of WAYS)
+  test(`with a perspective, an SVG in ${way} grows as the screen asks`, async ({ page }) => {
+    await start(page);
+    // The view is 1 radian high, for 320 pixels: at this distance, a unit takes 4 of them.
+    await call(page, "far", 40 / Math.tan(0.5));
+    const id = await draw(page, props);
+    expect(await widths(page)).toEqual([160]);
+    await call(page, "remove", id);
+    await expect.poll(() => widths(page), "it left").toEqual([]);
+  });
+
+test("with a perspective, an SVG grows as its near side asks, in a view that leans to the horizon", async ({
   page,
 }) => {
   await start(page);
-  // The view is 1 radian high, for 320 pixels: at this distance, a unit takes 4 of them.
-  await call(page, "far", 40 / Math.tan(0.5));
-  for (const [way, props] of WAYS) {
-    const id = await draw(page, props);
-    expect(await widths(page), way).toEqual([160]);
-    await call(page, "remove", id);
-    await expect.poll(() => widths(page), `${way} left`).toEqual([]);
-  }
   // At the near corners a unit takes 7.7 pixels along x, and 8.7 along y. In the middle it takes 2.6. The view starts
   // 30 units away.
   await call(page, "far", 30, 1.3);
@@ -185,44 +198,42 @@ for (const [how, camera] of [
   ["copy", "a copy of the camera of a view, ten times nearer"],
   ["same", "the very camera of a view, ten times nearer"],
 ] as const) {
-  test(`a game that draws the scene with ${camera} gets no error, and the view says the size`, async ({
+  for (const [way, props] of WAYS)
+    test(`a game that draws the scene with ${camera} gets no error, and the view says the size of an SVG in ${way}`, async ({
+      page,
+    }) => {
+      await start(page);
+      await call(page, "redraw", how);
+      await call(page, "look", 0, 0, 2);
+      const id = await draw(page, props);
+      expect(await call(page, "errors")).toEqual([]);
+      expect(await widths(page)).toEqual([80]);
+      expect(await wrong(page, { scale: 2 })).toBe(0);
+      await call(page, "remove", id);
+      await expect.poll(() => widths(page), "it left").toEqual([]);
+    });
+}
+
+for (const [way, props] of [
+  ["scenery", { scenery: [{ ...SCENERY, pixelated: true }] }],
+  ["tiles", { tiles: [{ ...MAP, pixelated: true }] }],
+] as const)
+  test(`with pixelated, an SVG in ${way} keeps the pixels of the file, beside one that grows too`, async ({
     page,
   }) => {
     await start(page);
-    await call(page, "redraw", how);
-    await call(page, "look", 0, 0, 2);
-    for (const [way, props] of WAYS) {
-      const id = await draw(page, props);
-      expect(await call(page, "errors"), way).toEqual([]);
-      expect(await widths(page), way).toEqual([80]);
-      expect(await wrong(page, { scale: 2 }), way).toBe(0);
-      await call(page, "remove", id);
-      await expect.poll(() => widths(page), `${way} left`).toEqual([]);
-    }
-  });
-}
-
-test("with pixelated, a map and a picture of scenery in SVG keep the pixels of the file, beside one that grows too", async ({
-  page,
-}) => {
-  await start(page);
-  await call(page, "look", 0, 0, 4);
-  for (const [way, props] of [
-    ["scenery", { scenery: [{ ...SCENERY, pixelated: true }] }],
-    ["tiles", { tiles: [{ ...MAP, pixelated: true }] }],
-  ] as const) {
+    await call(page, "look", 0, 0, 4);
     const id = await draw(page, props);
-    expect(await widths(page), way).toEqual([40]);
+    expect(await widths(page)).toEqual([40]);
     const clip = { x: 160, y: 120, width: 160, height: 80 };
     const before = await page.screenshot({ clip });
     const other = await draw(page, { scenery: [{ ...SCENERY, at: [-20, 20] }] });
-    expect(await widths(page), `${way}, beside`).toEqual([160]);
-    expect((await page.screenshot({ clip })).equals(before), way).toBe(true);
+    expect(await widths(page), "beside").toEqual([160]);
+    expect((await page.screenshot({ clip })).equals(before)).toBe(true);
     await call(page, "remove", id);
     await call(page, "remove", other);
-    await expect.poll(() => widths(page), `${way} left`).toEqual([]);
-  }
-});
+    await expect.poll(() => widths(page), "they left").toEqual([]);
+  });
 
 test("a PNG in a map or in scenery never grows, and makes no canvas", async ({ page }) => {
   await start(page);

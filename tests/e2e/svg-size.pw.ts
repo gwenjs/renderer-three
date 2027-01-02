@@ -197,7 +197,11 @@ test("an SVG with no size takes a tint", async ({ page }) => {
 });
 
 test("an SVG with no size is drawn whole on a screen of density 2", async ({ browser }) => {
-  const page = await browser.newPage({ deviceScaleFactor: 2 });
+  // Each look fits in 80 by 64: a small view, as each look takes two screenshots.
+  const page = await browser.newPage({
+    deviceScaleFactor: 2,
+    viewport: { width: 400, height: 200 },
+  });
   try {
     await start(page);
     await expectDrawn(page, LOOKS, { density: 2 });

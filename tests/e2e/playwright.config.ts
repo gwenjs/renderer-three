@@ -11,7 +11,7 @@ const chromium = {
   ...desktopChrome,
   launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
 };
-/** The maps and the scenery: half of the time in Chromium, so they have a job of the CI for themselves. */
+/** The maps and the scenery: a third of the time in Chromium, so they have a job of the CI for themselves. */
 const LEVELS = ["scenery", "tiles", "tiles-life"].map((name) => `**/${name}.pw.ts`);
 
 const root = path.resolve(import.meta.dirname, "../..");
