@@ -30,6 +30,7 @@ Attachez un objet par acteur, ou détachez-le d'abord de l'autre acteur.
 | `CORE:PLUGIN_NOT_FOUND` | `useThree` a été appelé alors qu'aucun plugin ne fournit `renderer:three`. |
 | `RENDERER:COLOR_INVALID` | En développement, `useBox`, `useImage` ou leur `set` a reçu une couleur qui n'est pas `#rgb` ou `#rrggbb`. |
 | `RENDERER:IMAGE_LOAD_FAILED` | Sur `engine.errors`, ou depuis `preloadImage` : le fichier d'une image ne charge pas. |
+| `RENDERER:LOOK_INVALID` | En développement, `useBox`, `useImage` ou leur `set` a reçu un nombre faux. Le message a la fonction, le champ et la valeur. |
 | `RENDERER:SURFACE_INVALID` | `layers` contient plus d'une couche monde. |
 | `RENDERER:TILES_INVALID` | `useTiles` a reçu une carte fausse, en développement. Sur `engine.errors` : son image montre la faute, ou la carte est trop grande pour la carte graphique, en production aussi. |
 | `RENDERER:UNKNOWN_LAYER` | `getLayerElement` a reçu un nom qui n'est pas une couche. Ce renderer a une seule couche : `world`, ou le nom que vous avez donné à l'option `layer`. |

@@ -30,6 +30,7 @@ Attach one object per actor, or detach it from the other actor first.
 | `CORE:PLUGIN_NOT_FOUND` | `useThree` was called and no plugin provides `renderer:three`. |
 | `RENDERER:COLOR_INVALID` | In development, `useBox`, `useImage` or their `set` received a colour that is not `#rgb` or `#rrggbb`. |
 | `RENDERER:IMAGE_LOAD_FAILED` | On `engine.errors`, or from `preloadImage`: the file of a picture does not load. |
+| `RENDERER:LOOK_INVALID` | In development, `useBox`, `useImage` or their `set` received a wrong number. The message has the function, the field and the value. |
 | `RENDERER:SURFACE_INVALID` | `layers` holds more than one world layer. |
 | `RENDERER:TILES_INVALID` | `useTiles` got a wrong map, in development. On `engine.errors`: its picture shows the fault, or the map is too big for the graphics card, in production too. |
 | `RENDERER:UNKNOWN_LAYER` | `getLayerElement` received a name that is not a layer. This renderer has one layer: `world`, or the name that you gave to the option `layer`. |
