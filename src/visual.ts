@@ -8,6 +8,7 @@ import { onCleanup, useEngine } from "#gwen/core";
 import { useService } from "#gwen/system";
 import {
   checkHexColor,
+  checkLook,
   getPictureName,
   pictureOf,
   RendererErrorCodes,
@@ -64,11 +65,12 @@ const NOTHING: Paint = { size: [0, 0], tone: [0, 0, 0, 0], spot: [0, 0, 0, 0, 0]
 
 /** Draw one look at the actor being set up. Returns the function that changes it. */
 function useLook<L extends VisualStyle>(
-  name: string,
+  name: "useBox" | "useImage",
   look: L,
   { copy, paint }: Kind<L>,
 ): (change: Partial<L>) => void {
   const entity = useEntityId(name);
+  checkLook(name, look);
   const service = useService("renderer:three");
   const looks = looksOf(
     useEngine(name),
@@ -113,6 +115,7 @@ function useLook<L extends VisualStyle>(
   });
   return (change) => {
     if (ended) return;
+    checkLook(name, change);
     now = copy({ ...now, ...change });
     write();
   };
