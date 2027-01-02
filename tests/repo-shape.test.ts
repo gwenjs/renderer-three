@@ -143,6 +143,11 @@ describe("repository shape", () => {
     expect(ci.match(/^ +run-id: \$\{\{ steps\.stack-run\.outputs\.run-id \}\}$/gm)).toHaveLength(1);
   });
 
+  it("keeps the report of a browser job that fails, and of one that is cut at its time limit", () => {
+    const ci = readText(".github/workflows/ci.yml");
+    expect(ci).toMatch(/- name: Upload Playwright results\n +if: failure\(\) \|\| cancelled\(\)\n/);
+  });
+
   // These two read the workflow text. They do not prove the run.
   it("the docs workflow strips the @gwenjs pins, installs, then builds, every action sha-pinned", () => {
     const docs = readText(".github/workflows/deploy-docs.yml");
