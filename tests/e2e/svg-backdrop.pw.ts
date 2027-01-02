@@ -103,6 +103,39 @@ test("the same SVG in a map, in scenery and in a look has one texture, which goe
   expect(await widths(page)).toEqual([40]);
 });
 
+test("an SVG has its size from its first picture, also when its file comes after the call, and after the programs", async ({
+  page,
+}) => {
+  await start(page);
+  await call(page, "redraw", "compile");
+  await call(page, "look", 0, 0, 4);
+  let open = (): void => {};
+  const gate = new Promise<void>((done) => (open = done));
+  await page.route("**/art/late*.svg", async (route) => {
+    await gate;
+    await route.fulfill({ contentType: "image/svg+xml", body: drawing(40, 20) });
+  });
+  const [image, left] = [art("late.svg"), art("late-left.svg")];
+  const gone = await draw(page, { scenery: [{ image: left, at: AT }] });
+  // A hole, then the first tile.
+  await draw(page, { tiles: [{ ...MAP, image, at: [-40, -10], grid: tiles(0, 1, 0) }] });
+  await draw(page, { scenery: [{ image, at: [-20, 20] }] });
+  await call(page, "remove", gone);
+  expect(await widths(page)).toEqual([]);
+  open();
+  await expect.poll(() => widths(page)).toEqual([160]);
+  await frames(page, 4);
+  const made = await page.evaluate(() => window.textures?.made.filter(({ h }) => h > 1));
+  expect(
+    made?.map(({ w }) => w),
+    "no smaller one before",
+  ).toEqual([160]);
+  const url = image.url;
+  const at = [-40, 0] as const;
+  expect(await wrong(page, { url, scale: 4, part: [0, 0, 20, 20], at }), "beside a hole").toBe(0);
+  expect(await call(page, "errors")).toEqual([]);
+});
+
 test("an SVG grows for the view that shows it larger, and not for one that does not show it", async ({
   page,
 }) => {
