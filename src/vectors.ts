@@ -11,7 +11,7 @@ const MOST_SIDE = 1024;
 const ROOM = 1.01;
 /** What all the SVG of one renderer take on the card once they are larger than their files. */
 const MOST_BYTES = 64 * 2 ** 20;
-/** For how many pictures of the game a file that no look draws keeps its texture, unless another one needs the place. */
+/** For how many pictures of the game a file that nothing draws keeps its texture, unless another one needs the place. */
 const KEPT = 120;
 
 /**
@@ -20,11 +20,10 @@ const KEPT = 120;
  * two parts of the file, as the ones that a card makes do. Hard pixels are those of the file. The side that shows
  * the file larger picks the level: along the other one, a pixel takes up to 8 places, for 16 texels. A texel is
  * more than one pixel of the file when three.js shrinks it to the limit of the GPU.
- * `span` goes on from one copy to the next one, and `at` is the place in the `part` that starts at `from`, in pixels of
- * the file. With hard pixels, `texel` is read.
+ * In pixels of the file: `across` and `down` are the steps to the next pixel of the screen, taken before any `discard`,
+ * and `at` is the place in the `part` that starts at `from`. With hard pixels, `texel` is read.
  */
-export const VECTOR = `vec4 vectorAt(vec2 span, vec2 from, vec2 part, vec2 at, vec2 texel, float hard) {
-vec2 across = dFdx(span), down = dFdy(span);
+export const VECTOR = `vec4 vectorAt(vec2 across, vec2 down, vec2 from, vec2 part, vec2 at, vec2 texel, float hard) {
 vec2 wide = vec2(length(vec2(across.x, down.x)), length(vec2(across.y, down.y)));
 float last = max(0., round(log2(float(textureSize(map, 0).x) / size.x)));
 float step = clamp(ceil(-log2(max(1e-6, min(wide.x, wide.y))) - .015), 0., last) * (1. - hard);
@@ -36,15 +35,15 @@ for (float i = .5; i < count; i += 1.) { vec2 place = at + row * (i / count - .5
 sum += textureLod(map, (from + mix(clamp(place, edge, part - edge), texel, hard)) / size, last - step); }
 return sum / count; }`;
 const SVG = `uniform sampler2D map; uniform vec2 size; ${VECTOR}
-void main() { vec2 at = fract(vSpot.xy) * vCut.zw;
-gl_FragColor = vectorAt(vSpot.xy * vCut.zw, vCut.xy, vCut.zw, at, floor(at) + .5, vSpot.z) * vec4(vTone.rgb, 1.) * vTone.a; }`;
+void main() { vec2 span = vSpot.xy * vCut.zw, at = fract(vSpot.xy) * vCut.zw;
+gl_FragColor = vectorAt(dFdx(span), dFdy(span), vCut.xy, vCut.zw, at, floor(at) + .5, vSpot.z) * vec4(vTone.rgb, 1.) * vTone.a; }`;
 
 /** An SVG file and its texture. */
 export interface Vector {
   readonly material: ShaderMaterial;
-  /** A look draws it. */
+  /** A look, a map or a picture of scenery draws it. */
   hold(): void;
-  /** That look ends. Some pictures after the last one, what the texture took over the file is given back. */
+  /** That one ends. Some pictures after the last one, what the texture took over the file is given back. */
   release(): void;
   /** `camera` draws the look whose first corner is `v`: the texture grows if the screen shows it larger. */
   see(corners: Corners, v: number, camera: ViewCamera): void;
@@ -65,7 +64,7 @@ export interface Corners {
 /** The SVG of one renderer, and the bytes that they took. */
 interface Files {
   readonly known: Map<HTMLImageElement, Vector>;
-  /** The files that no look reads over their size, the first one left first, by what gives their texture back. */
+  /** The files that nothing reads over their size, the first one left first, by what gives their texture back. */
   readonly left: Map<() => void, { readonly size: number; pictures: number }>;
   bytes: number;
 }
@@ -185,7 +184,7 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
   const { material, map } = pictureMaterial(service, source, SVG);
   map.minFilter = LinearMipmapNearestFilter;
   const { naturalWidth: w, naturalHeight: h } = source;
-  let [looks, scale] = [0, 1];
+  let [users, scale] = [0, 1];
   /** The level that three.js sends to the card: it asks for it twice. */
   let sent: { readonly times: number; readonly canvas: HTMLCanvasElement } | undefined;
   map.onUpdate = () => (sent = undefined);
@@ -237,12 +236,12 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
   return {
     material,
     hold() {
-      looks += 1;
+      users += 1;
       all.left.delete(leave);
     },
     release() {
-      looks -= 1;
-      if (looks === 0 && scale > 1) all.left.set(leave, { size: bytes(scale), pictures: KEPT });
+      users -= 1;
+      if (users === 0 && scale > 1) all.left.set(leave, { size: bytes(scale), pictures: KEPT });
     },
     see(corners, v, camera) {
       if (!camera.turn.free || full() || fits(corners, v, camera, scale * ROOM)) return;

@@ -89,11 +89,15 @@ uniform vec2 size, tile, cells, endless; uniform float opacity, hard; varying ve
 #ifdef VECTOR
 ${VECTOR}
 #endif
-void main() { vec2 place = mix(clamp(floor(cell), -first, cells - 1. - first), floor(cell), endless); ${from}
+void main() {
+#ifdef VECTOR
+vec2 across = dFdx(cell * tile), down = dFdy(cell * tile);
+#endif
+vec2 place = mix(clamp(floor(cell), -first, cells - 1. - first), floor(cell), endless); ${from}
 vec2 inside = clamp(cell - place, 0., 1.) * tile;
 vec2 texel = min(floor(inside), tile - 1.) + .5;
 #ifdef VECTOR
-gl_FragColor = vectorAt(cell * tile, from, tile, inside - ${SHIFT}, texel, hard) * opacity; }
+gl_FragColor = vectorAt(across, down, from, tile, inside - ${SHIFT}, texel, hard) * opacity; }
 #else
 gl_FragColor = texture2D(map, (from + mix(clamp(inside - ${SHIFT}, edge, tile - edge), texel, hard)) / size) * opacity; }
 #endif`;
@@ -232,11 +236,7 @@ function useBackdrop(
       material.uniforms,
       (vector ?? pictureMaterial(service, source)).material.uniforms,
     );
-    if (vector !== undefined) {
-      material.defines["VECTOR"] = 1;
-      // The game can have asked for the program before.
-      material.needsUpdate = true;
-    }
+    if (vector !== undefined) material.defines["VECTOR"] = 1;
     if (look.pixelated !== true && vector !== undefined) {
       held = vector;
       held.hold();
@@ -285,8 +285,10 @@ export const useTiles: BackdropEntry["useTiles"] = (look) => {
     if (fault !== undefined) tell(fault.code, fault.message, fault);
     // The first drawing knows what the graphics card can hold.
     const { onBeforeRender } = mesh;
-    mesh.onBeforeRender = ({ capabilities: { maxTextureSize } }) => {
+    mesh.onBeforeRender = (...given) => {
+      const { maxTextureSize } = given[0].capabilities;
       mesh.onBeforeRender = onBeforeRender;
+      onBeforeRender.apply(mesh, given);
       const long = Math.max(columns, rows) > maxTextureSize;
       const side = long ? Math.ceil(Math.sqrt(count)) : columns;
       if (side > maxTextureSize) {
