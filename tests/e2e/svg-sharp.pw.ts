@@ -400,14 +400,15 @@ test("all the SVG of a game take at most 64 MiB, and a file that no look draws l
   expect(await bytes()).toBeLessThanOrEqual(64 * 2 ** 20 + 15 * 128 * 128 * 4);
 });
 
-test("an SVG whose address does not say it is one grows when the browser says it, so not in WebKit", async ({
+test("an SVG whose address does not say its kind grows when the browser says it, so not in WebKit, and never when it ends in .png", async ({
   page,
   browserName,
 }) => {
   await start(page);
   await draw(page, { image: art("40x20.php"), w: 160, h: 80 });
+  await draw(page, { image: art("40x20.svg.png"), w: 160, h: 80 });
   await frames(page, 3);
-  expect(await widths(page)).toEqual([browserName === "webkit" ? 40 : 160]);
+  expect(await widths(page)).toEqual([browserName === "webkit" ? 40 : 160, 40]);
 });
 
 test("a PNG never grows, and makes no canvas", async ({ page }) => {
