@@ -72,8 +72,13 @@ for (const density of [1, 1.25, 1.5, 2]) {
   test.describe(`at density ${density}`, () => {
     test.use({ deviceScaleFactor: density });
 
-    for (const down of [false, true]) {
-      test(`two viewports, one ${down ? "over" : "beside"} the other, draw each pixel once, the same ones with a camera and without`, async ({
+    for (const [down, sizes] of [
+      [false, [401, 402]],
+      [false, [403, 1004]],
+      [true, [401, 402]],
+      [true, [403, 1004]],
+    ] as const) {
+      test(`two viewports, one ${down ? "over" : "beside"} the other, draw each pixel once, the same ones with a camera and without, in ${sizes.join(" and ")} pixels`, async ({
         page,
       }) => {
         await watchDraws(page);
@@ -91,7 +96,7 @@ for (const density of [1, 1.25, 1.5, 2]) {
           looks: [{ ...look, color: "#0000ff" }],
         });
         const wrong: string[] = [];
-        for (const size of [401, 402, 403, 1004]) {
+        for (const size of sizes) {
           await page.setViewportSize(
             down ? { width: 300, height: size } : { width: size, height: 300 },
           );

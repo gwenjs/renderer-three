@@ -25,18 +25,23 @@ async function tileAt(page: Page, x = 8, y = 8): Promise<number> {
   return Number.parseInt(colour.slice(1, 3), 16) / 15;
 }
 
-test("in two viewports, each camera sees the map at its place, with and without parallax, as a box of the actors", async ({
-  page,
-}) => {
-  await open(page);
-  await call(page, "split");
-  const grid = gridOf(6, 5);
-  for (const parallax of [
-    [1, 1],
-    [0.5, 0.25],
-  ] as const) {
-    const look = { grid, image: SHEET, at: [-31, -17], parallax, pixelated: true } as const;
-    const id = Number(await call(page, "add", { tiles: [look] }));
+for (const parallax of [
+  [1, 1],
+  [0.5, 0.25],
+] as const)
+  test(`in two viewports, each camera sees the map at its place, with a parallax of ${parallax.join(" and ")}`, async ({
+    page,
+  }) => {
+    await open(page);
+    await call(page, "split");
+    const look = {
+      grid: gridOf(6, 5),
+      image: SHEET,
+      at: [-31, -17],
+      parallax,
+      pixelated: true,
+    } as const;
+    await call(page, "add", { tiles: [look] });
     const sights = [
       { x: 20, y: 10, zoom: 1.5, turn: 0.3, from: 0, to: 200 },
       { x: -30, y: 4, zoom: 0.75, turn: 0, from: 200, to: 400 },
@@ -48,8 +53,15 @@ test("in two viewports, each camera sees the map at its place, with and without 
       expect(drawn).toBeGreaterThan(1000);
       expect(wrong).toEqual([]);
     }
-    await call(page, "remove", id);
-  }
+  });
+
+test("in two viewports, a map is at the place of a box of the actors", async ({ page }) => {
+  await open(page);
+  await call(page, "split");
+  // The cameras of the tests before.
+  await call(page, "look", 20, 10, 1.5, 0.3);
+  await call(page, "look", -30, 4, 0.75, 0, "right");
+  const grid = gridOf(6, 5);
   // The box takes the same rectangle: with the map in front nothing of it is seen, and the reverse.
   const pixels = Array.from(
     { length: 80_000 },

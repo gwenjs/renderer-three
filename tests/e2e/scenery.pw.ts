@@ -41,6 +41,7 @@ for (const repeat of [undefined, "x", "y", "both"] as const) {
       const look: SceneryLook = { ...style, image: art(name), ...(repeat && { repeat }) };
       // The second file has one colour: a gap or a mix at the side of a copy changes it.
       const same = { ...(pixelated ? ALL : mapOf([1], 1, 1)), ...look };
+      await call(page, "preload", look.image.url);
       const id = Number(await call(page, "add", { scenery: [look] }));
       for (const [x, y, zoom, turn] of [
         [0, 0, 1, 0],

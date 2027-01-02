@@ -117,6 +117,7 @@ export interface Stand {
  * is that near of a line can be of either side.
  * A picture of scenery is the map that holds its tiles in order, over and over with `repeat`.
  * `drawn` counts the pixels that the map covers.
+ * Call it after `call`, which waits until the game drew the change. It reads up to two million pixels, so its loop makes no object.
  */
 export async function compare(
   page: Page,
@@ -130,7 +131,6 @@ export async function compare(
   { x = 0, y = 0, zoom = 1, turn = 0, density = 1, from = 0, to }: Sight,
   stand: Stand = {},
 ): Promise<{ drawn: number; wrong: string[] }> {
-  await settled(page);
   const { tiles, mapWidthTiles: columns, mapHeightTiles: rows, tileSizePx: size = 16 } = grid;
   const given = { tiles: Array.from(tiles), columns, rows, size, repeat, at, parallax, pixelated };
   return page.locator("canvas").evaluate(
@@ -143,49 +143,66 @@ export async function compare(
       const width = (sight.to ?? full) - sight.from;
       const scale = sight.zoom * sight.density;
       const [cos, sin] = [Math.cos(sight.turn) / scale, Math.sin(sight.turn) / scale];
-      /** What the data says at a place of the map: the tile, and the pixel in the tile. */
-      const told = (right: number, down: number): readonly [number, number, number] => {
-        const [c, s] = [Math.cos(stand.turn ?? 0) / grown, Math.sin(stand.turn ?? 0) / grown];
-        const [w, h] = [map.columns * map.size, map.rows * map.size];
-        let u = right * c + down * s + w * (stand.anchor?.[0] ?? 0);
-        let v = down * c - right * s + h * (stand.anchor?.[1] ?? 0);
+      const [c, s] = [Math.cos(stand.turn ?? 0) / grown, Math.sin(stand.turn ?? 0) / grown];
+      const [w, h] = [map.columns * map.size, map.rows * map.size];
+      const [left, top] = [w * (stand.anchor?.[0] ?? 0), h * (stand.anchor?.[1] ?? 0)];
+      const overX = map.repeat === "x" || map.repeat === "both";
+      const overY = map.repeat === "y" || map.repeat === "both";
+      const over = (place: number, count: number): number => ((place % count) + count) % count;
+      /** What the data says at a place of the map, as 0xrrggbb: the tile, and the pixel in the tile. */
+      const told = (right: number, down: number): number => {
+        let u = right * c + down * s + left;
+        let v = down * c - right * s + top;
         if (stand.flipX) u = w - u;
         if (stand.flipY) v = h - v;
-        let [column, row] = [Math.floor(u / map.size), Math.floor(v / map.size)];
-        const over = (place: number, count: number): number => ((place % count) + count) % count;
-        if (map.repeat === "x" || map.repeat === "both") column = over(column, map.columns);
-        if (map.repeat === "y" || map.repeat === "both") row = over(row, map.rows);
+        let column = Math.floor(u / map.size);
+        let row = Math.floor(v / map.size);
+        if (overX) column = over(column, map.columns);
+        if (overY) row = over(row, map.rows);
         const inside = column >= 0 && row >= 0 && column < map.columns && row < map.rows;
         const tile = inside ? (map.tiles[row * map.columns + column] ?? 0) : 0;
-        if (tile === 0) return [0, 0, 255];
-        return [tile * 15, over(Math.floor(u), map.size) * 16, over(Math.floor(v), map.size) * 16];
+        if (tile === 0) return 255;
+        const across = over(Math.floor(u), map.size);
+        const along = over(Math.floor(v), map.size);
+        return ((tile * 15) << 16) | ((across * 16) << 8) | (along * 16);
       };
       const step = (stand.slack ?? 1 / 16) / scale;
       const wrong: string[] = [];
-      /** What each column and each row of the screen shows of the tiles: one line of texels. */
-      const lines = new Map<string, number>();
+      /** What each column and each row of the screen shows of the tiles: one line of texels. -1: nothing yet. */
+      const [columns, rows] = [new Int16Array(width).fill(-1), new Int16Array(height).fill(-1)];
+      const straight = map.pixelated && sight.turn === 0 && !stand.turn;
       let drawn = 0;
       for (let j = 0; j < height; j += 1) {
         for (let i = 0; i < width; i += 1) {
-          const [dx, dy] = [i + 0.5 - width / 2, j + 0.5 - height / 2];
+          const dx = i + 0.5 - width / 2;
+          const dy = j + 0.5 - height / 2;
           const u = sight.x * map.parallax[0] + dx * cos - dy * sin - map.at[0];
           const v = sight.y * map.parallax[1] + dx * sin + dy * cos - map.at[1];
           const first = (j * full + sight.from + i) * 4;
-          const [r = 0, g = 0, b = 0] = data.subarray(first, first + 3);
+          const r = data[first] ?? 0;
+          const g = data[first + 1] ?? 0;
+          const b = data[first + 2] ?? 0;
           if (r > 0) drawn += 1;
-          for (const [line, texel] of Object.entries({ [`column ${i}`]: g, [`row ${j}`]: b })) {
-            if (r === 0 || !map.pixelated || sight.turn !== 0 || stand.turn) continue;
-            if (texel !== (lines.get(line) ?? texel))
-              wrong.push(`${line} shows two lines of texels`);
-            lines.set(line, texel);
+          if (r > 0 && straight) {
+            const column = columns[i] ?? -1;
+            const row = rows[j] ?? -1;
+            if (column >= 0 && column !== g) wrong.push(`column ${i} shows two lines of texels`);
+            if (row >= 0 && row !== b) wrong.push(`row ${j} shows two lines of texels`);
+            columns[i] = g;
+            rows[j] = b;
           }
+          const seen = (r << 16) | (g << 8) | b;
           let right = false;
           for (let side = 0; side < 4 && !right; side += 1) {
             const near = told(u + (side & 1 ? step : -step), v + (side & 2 ? step : -step));
-            right =
-              r === near[0] && (r > 0 && !map.pixelated ? true : g === near[1] && b === near[2]);
+            right = near === seen || (r > 0 && !map.pixelated && near >> 16 === r);
           }
-          if (!right) wrong.push(`${i},${j}: ${r} ${g} ${b}, not ${told(u, v).join(" ")}`);
+          if (!right) {
+            const says = told(u, v);
+            wrong.push(
+              `${i},${j}: ${r} ${g} ${b}, not ${says >> 16} ${(says >> 8) & 255} ${says & 255}`,
+            );
+          }
         }
       }
       return { drawn, wrong: wrong.length > 5 ? [...wrong.slice(0, 5), `${wrong.length}`] : wrong };
