@@ -13,7 +13,14 @@ import type { Draw } from "../actors/mover.js";
 
 const COUNT = 1000;
 
-/** 1,000 actors that move, drawn in the way the address asks for: `/?boxes`, `/?images`, `/?each` or `/?one`. */
+declare global {
+  interface Window {
+    /** Ends the crowd, and makes a new one that is drawn in this way. */
+    crowd?: (draw: Draw) => void;
+  }
+}
+
+/** 1,000 actors that move, drawn in the way that the page asks for, one way after the other. */
 export const Crowd = defineScene("crowd", () => {
   const movers = useActor(Mover);
   const poses = useService("transform:2d");
@@ -25,11 +32,9 @@ export const Crowd = defineScene("crowd", () => {
     active: true,
     priority: 0,
   });
-  const asked = location.search.slice(1);
-  const draw: Draw = asked === "each" || asked === "one" || asked === "images" ? asked : "boxes";
 
-  /** The least code that draws the same squares: one mesh, no order, no colour, no size. */
-  const drawAll = (refs: readonly TransformRef2D[]): void => {
+  /** The least code that draws the same squares: one mesh, no order, no colour, no size. Returns what ends it. */
+  const drawAll = (refs: readonly TransformRef2D[]): (() => void) => {
     const geometry = new BufferGeometry();
     const corners = new BufferAttribute(new Float32Array(COUNT * 12), 3);
     geometry.setAttribute("position", corners);
@@ -57,10 +62,24 @@ export const Crowd = defineScene("crowd", () => {
       corners.needsUpdate = true;
     };
     scene.add(mesh);
+    return () => {
+      mesh.removeFromParent();
+      geometry.dispose();
+      paint.dispose();
+      for (const ref of refs) poses.release(ref);
+    };
   };
 
+  let end = (): void => {};
   onEnter(() => {
-    const ids = Array.from({ length: COUNT }, (_, index) => movers.spawn({ index, draw }));
-    if (draw === "one") drawAll(ids.map((id) => poses.track(id)));
+    window.crowd = (draw) => {
+      end();
+      const ids = Array.from({ length: COUNT }, (_, index) => movers.spawn({ index, draw }));
+      const wipe = draw === "one" ? drawAll(ids.map((id) => poses.track(id))) : undefined;
+      end = () => {
+        wipe?.();
+        for (const id of ids) movers.despawn(id);
+      };
+    };
   });
 });

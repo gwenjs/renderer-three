@@ -49,7 +49,7 @@ export async function watchFrames(page: Page): Promise<void> {
 }
 
 /** The mean time of the next frames of the game, once it is warm. */
-export async function frameCost(page: Page, warmUp = 120, frames = 300): Promise<number> {
+export async function frameCost(page: Page, warmUp: number, frames: number): Promise<number> {
   const done = await page.evaluate(() => window.frameCosts.length);
   // `polling`: without it Playwright asks for animation frames too, and they are measured.
   await page.waitForFunction((n) => window.frameCosts.length >= n, done + warmUp + frames, {
@@ -61,7 +61,9 @@ export async function frameCost(page: Page, warmUp = 120, frames = 300): Promise
   return kept.reduce((sum, cost) => sum + cost, 0) / kept.length;
 }
 
-/** The middle value: one slow pass, or one lucky pass, does not move it. */
+/** The middle value, or the mean of the two in the middle: one slow pass, or one lucky pass, does not move it. */
 export function median(costs: readonly number[]): number {
-  return [...costs].sort((a, b) => a - b)[Math.floor(costs.length / 2)] ?? Number.NaN;
+  const sorted = [...costs].sort((a, b) => a - b);
+  const [low = Number.NaN, high = low] = sorted.slice((costs.length - 1) / 2, costs.length / 2 + 1);
+  return (low + high) / 2;
 }
