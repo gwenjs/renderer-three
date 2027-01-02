@@ -98,7 +98,8 @@ export function createThreeService(
       box?.resize(width, height, dpr);
     },
     getLayerElement(name) {
-      if (!Object.hasOwn(layers, name)) throw new UnknownLayerError(name, "renderer:three");
+      if (!Object.hasOwn(layers, name))
+        throw new UnknownLayerError(name, "renderer:three", Object.keys(layers));
       if (canvas === undefined) {
         throw new GwenRendererThreeError(
           RendererThreeErrorCodes.NOT_MOUNTED,

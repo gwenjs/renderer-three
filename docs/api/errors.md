@@ -33,6 +33,6 @@ Attach one object per actor, or detach it from the other actor first.
 | `RENDERER:LOOK_INVALID` | In development, `useBox`, `useImage` or their `set` received a wrong number. The message has the function, the field and the value. |
 | `RENDERER:SURFACE_INVALID` | `layers` holds more than one world layer. |
 | `RENDERER:TILES_INVALID` | `useTiles` got a wrong map, in development. On `engine.errors`: its picture shows the fault, or the map is too big for the graphics card, in production too. |
-| `RENDERER:UNKNOWN_LAYER` | `getLayerElement` received a name that is not a layer. This renderer has one layer: `world`, or the name that you gave to the option `layer`. |
+| `RENDERER:UNKNOWN_LAYER` | `getLayerElement` received a name that is not a layer. This renderer has one layer: `world`, or the name that you gave in the option `layer` or `layers`. In development, the hint gives its name. |
 
 The namespaces `CORE:` and `RENDERER:` are documented on the errors page of the GWEN docs.
