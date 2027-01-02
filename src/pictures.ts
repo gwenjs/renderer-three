@@ -51,7 +51,7 @@ function filesOf(
   return files;
 }
 
-/** The material that draws `source`: one texture for each file, whatever the number of looks. */
+/** What draws `source` with `shader`: one texture for both, whatever the number of looks. */
 export function pictureMaterial(
   service: ThreeRendererService,
   source: HTMLImageElement,

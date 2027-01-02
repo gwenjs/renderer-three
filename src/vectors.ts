@@ -11,7 +11,7 @@ const MOST_SIDE = 1024;
 const ROOM = 1.01;
 /** What all the SVG of one renderer take on the card once they are larger than their files. */
 const MOST_BYTES = 64 * 2 ** 20;
-/** For how many pictures of the game a file that no look draws keeps its texture, unless another one needs the place. */
+/** For how many pictures of the game a file that nothing draws keeps its texture, unless another one needs the place. */
 const KEPT = 120;
 
 /**
@@ -20,30 +20,39 @@ const KEPT = 120;
  * two parts of the file, as the ones that a card makes do. Hard pixels are those of the file. The side that shows
  * the file larger picks the level: along the other one, a pixel takes up to 8 places, for 16 texels. A texel is
  * more than one pixel of the file when three.js shrinks it to the limit of the GPU.
+ * In pixels of the file: `across` and `down` are the steps to the next pixel of the screen, taken before any `discard`,
+ * and `at` is the place in the `part` that starts at `from`. With hard pixels, `texel` is read.
  */
-const SVG = `uniform sampler2D map; uniform vec2 size;
-void main() { vec2 span = vSpot.xy * vCut.zw, across = dFdx(span), down = dFdy(span);
+export const VECTOR = `vec4 vectorAt(vec2 across, vec2 down, vec2 from, vec2 part, vec2 at, vec2 texel, float hard) {
 vec2 wide = vec2(length(vec2(across.x, down.x)), length(vec2(across.y, down.y)));
 float last = max(0., round(log2(float(textureSize(map, 0).x) / size.x)));
-float step = clamp(ceil(-log2(max(1e-6, min(wide.x, wide.y))) - .015), 0., last) * (1. - vSpot.z);
-vec2 at = fract(vSpot.xy) * vCut.zw, edge = .5 * min(vCut.zw, size / vec2(textureSize(map, int(last - step))));
+float step = clamp(ceil(-log2(max(1e-6, min(wide.x, wide.y))) - .015), 0., last) * (1. - hard);
+vec2 edge = .5 * min(part, size / vec2(textureSize(map, int(last - step))));
 vec2 row = wide.x > wide.y ? vec2(wide.x, 0.) : vec2(0., wide.y);
 float count = step > 0. ? clamp(ceil(max(row.x, row.y) * exp2(step) * .5 - .015), 1., 8.) : 1.;
 vec4 sum = vec4(0.);
 for (float i = .5; i < count; i += 1.) { vec2 place = at + row * (i / count - .5);
-sum += textureLod(map, (vCut.xy + mix(clamp(place, edge, vCut.zw - edge), floor(at) + .5, vSpot.z)) / size, last - step); }
-gl_FragColor = sum / count * vec4(vTone.rgb, 1.) * vTone.a; }`;
+sum += textureLod(map, (from + mix(clamp(place, edge, part - edge), texel, hard)) / size, last - step); }
+return sum / count; }`;
+const SVG = `uniform sampler2D map; uniform vec2 size; ${VECTOR}
+void main() { vec2 span = vSpot.xy * vCut.zw, at = fract(vSpot.xy) * vCut.zw;
+gl_FragColor = vectorAt(dFdx(span), dFdy(span), vCut.xy, vCut.zw, at, floor(at) + .5, vSpot.z) * vec4(vTone.rgb, 1.) * vTone.a; }`;
 
 /** An SVG file and its texture. */
 export interface Vector {
   readonly material: ShaderMaterial;
-  /** A look draws it. */
+  /** A look, a map or a picture of scenery draws it. */
   hold(): void;
-  /** That look ends. Some pictures after the last one, what the texture took over the file is given back. */
+  /** That one ends. Some pictures after the last one, what the texture took over the file is given back. */
   release(): void;
   /** `camera` draws the look whose first corner is `v`: the texture grows if the screen shows it larger. */
   see(corners: Corners, v: number, camera: ViewCamera): void;
+  /** The same for a box of the world, one unit for one pixel of the file. */
+  seeBox(across: Span, down: Span, camera: ViewCamera): void;
 }
+
+/** Where a box starts and ends on one axis. */
+type Span = readonly [start: number, end: number];
 
 /** The buffers of the looks of one order. */
 export interface Corners {
@@ -55,7 +64,7 @@ export interface Corners {
 /** The SVG of one renderer, and the bytes that they took. */
 interface Files {
   readonly known: Map<HTMLImageElement, Vector>;
-  /** The files that no look reads over their size, the first one left first, by what gives their texture back. */
+  /** The files that nothing reads over their size, the first one left first, by what gives their texture back. */
   readonly left: Map<() => void, { readonly size: number; pictures: number }>;
   bytes: number;
 }
@@ -82,6 +91,62 @@ function fits(corners: Corners, v: number, camera: ViewCamera, scale: number): b
   return true;
 }
 
+/** How many pixels of the screen a step of (ax, ay, ad) takes, from a point at (x, y) and the depth d. */
+function stretch(
+  x: number,
+  y: number,
+  d: number,
+  ax: number,
+  ay: number,
+  ad: number,
+  { width, height }: ViewCamera,
+) {
+  const most = 2 * d * d;
+  return Math.hypot(((ax * d - x * ad) * width) / most, ((ay * d - y * ad) * height) / most);
+}
+
+/** A point for the camera: in the view, each of x and y is between -d and d. */
+interface Point {
+  readonly x: number;
+  readonly y: number;
+  readonly d: number;
+}
+/** How far a point is inside of each side of a view. What is behind the camera is outside of two of them. */
+const INSIDE: readonly ((point: Point) => number)[] = [
+  ({ x, d }) => d - x,
+  ({ x, d }) => d + x,
+  ({ y, d }) => d - y,
+  ({ y, d }) => d + y,
+];
+
+/** How many pixels of the screen a unit of the world takes, at most, where the view shows the box. 0: nowhere. */
+function unitOn([x0, x1]: Span, [y0, y1]: Span, camera: ViewCamera, enough: number): number {
+  const { elements: m } = camera.clip;
+  const most = ({ x, y, d }: Point): number =>
+    Math.max(
+      stretch(x, y, d, m[0], m[1], m[3], camera),
+      stretch(x, y, d, m[4], m[5], m[7], camera),
+    );
+  // A flat camera has one size for all. Most of the time, it is enough.
+  if (camera.projectionMatrix.elements[15] === 1 && most({ x: 0, y: 0, d: 1 }) <= enough) return 0;
+  const at = (x: number, y: number): Point => ({
+    x: m[0] * x + m[4] * y + m[12],
+    y: m[1] * x + m[5] * y + m[13],
+    d: m[3] * x + m[7] * y + m[15],
+  });
+  let shape = [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+  for (const inside of INSIDE)
+    shape = shape.flatMap((point, i) => {
+      const last = shape.at(i - 1) ?? point;
+      const [a, b] = [inside(last), inside(point)];
+      const cut = a / (a - b);
+      const mix = (from: number, to: number): number => from + (to - from) * cut;
+      const edge = { x: mix(last.x, point.x), y: mix(last.y, point.y), d: mix(last.d, point.d) };
+      return [...(a > 0 === b > 0 ? [] : [edge]), ...(b > 0 ? [point] : [])];
+    });
+  return Math.max(0, ...shape.map(most));
+}
+
 /**
  * How many pixels of the screen one pixel of the file takes at a corner of the look, at most. 0: the look is out of
  * the view. A look that goes behind the camera comes as close as can be: there is no limit.
@@ -106,9 +171,8 @@ function scaleOf({ place, spot, cut }: Corners, v: number, camera: ViewCamera): 
   let [across, down] = [0, 0];
   for (let i = 0; i < 12; i += 3) {
     const [x, y, d] = [clip[i] ?? 0, clip[i + 1] ?? 0, clip[i + 2] ?? 0];
-    const [w, h] = [camera.width / (2 * d * d), camera.height / (2 * d * d)];
-    across = Math.max(across, Math.hypot((ax * d - x * ad) * w, (ay * d - y * ad) * h));
-    down = Math.max(down, Math.hypot((bx * d - x * bd) * w, (by * d - y * bd) * h));
+    across = Math.max(across, stretch(x, y, d, ax, ay, ad, camera));
+    down = Math.max(down, stretch(x, y, d, bx, by, bd, camera));
   }
   return Math.max(
     across / Math.abs((spot.getX(v + 1) - spot.getX(v)) * cut.getZ(v)),
@@ -120,7 +184,7 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
   const { material, map } = pictureMaterial(service, source, SVG);
   map.minFilter = LinearMipmapNearestFilter;
   const { naturalWidth: w, naturalHeight: h } = source;
-  let [looks, scale] = [0, 1];
+  let [users, scale] = [0, 1];
   /** The level that three.js sends to the card: it asks for it twice. */
   let sent: { readonly times: number; readonly canvas: HTMLCanvasElement } | undefined;
   map.onUpdate = () => (sent = undefined);
@@ -149,6 +213,22 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
     map.mipmaps = levels;
     map.needsUpdate = true;
   };
+  const full = (): boolean => scale * 2 * Math.max(w, h) > MOST_SIDE;
+  /** A pixel of the file takes `wanted` pixels of the screen of `camera`. */
+  const grow = (wanted: number, { turn }: ViewCamera): void => {
+    let next = scale;
+    while (next < wanted / ROOM && next * 2 * Math.max(w, h) <= MOST_SIDE) next *= 2;
+    const over = (given: number): boolean =>
+      all.bytes - given - bytes(scale) + bytes(next) > MOST_BYTES;
+    let most = 0;
+    for (const { size } of all.left.values()) most += size;
+    while (next > scale && over(most)) next /= 2;
+    // Only as many as it takes, and none when the place would still be missing.
+    for (const give of all.left.keys()) if (over(0)) give();
+    if (next === scale) return;
+    turn.free = false;
+    resize(next);
+  };
   const leave = (): void => {
     all.left.delete(leave);
     resize(1);
@@ -156,29 +236,19 @@ function createVector(service: ThreeRendererService, source: HTMLImageElement, a
   return {
     material,
     hold() {
-      looks += 1;
+      users += 1;
       all.left.delete(leave);
     },
     release() {
-      looks -= 1;
-      if (looks === 0 && scale > 1) all.left.set(leave, { size: bytes(scale), pictures: KEPT });
+      users -= 1;
+      if (users === 0 && scale > 1) all.left.set(leave, { size: bytes(scale), pictures: KEPT });
     },
     see(corners, v, camera) {
-      if (!camera.turn.free || scale * 2 * Math.max(w, h) > MOST_SIDE) return;
-      if (fits(corners, v, camera, scale * ROOM)) return;
-      const wanted = scaleOf(corners, v, camera) / ROOM;
-      let next = scale;
-      while (next < wanted && next * 2 * Math.max(w, h) <= MOST_SIDE) next *= 2;
-      const over = (given: number): boolean =>
-        all.bytes - given - bytes(scale) + bytes(next) > MOST_BYTES;
-      let most = 0;
-      for (const { size } of all.left.values()) most += size;
-      while (next > scale && over(most)) next /= 2;
-      // Only as many as it takes, and none when the place would still be missing.
-      for (const give of all.left.keys()) if (over(0)) give();
-      if (next === scale) return;
-      camera.turn.free = false;
-      resize(next);
+      if (!camera.turn.free || full() || fits(corners, v, camera, scale * ROOM)) return;
+      grow(scaleOf(corners, v, camera), camera);
+    },
+    seeBox(across, down, camera) {
+      if (camera.turn.free && !full()) grow(unitOn(across, down, camera, scale * ROOM), camera);
     },
   };
 }
