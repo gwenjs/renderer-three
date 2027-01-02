@@ -181,10 +181,11 @@ test("with a perspective, an SVG grows as its near side asks, also in a view tha
 });
 
 for (const [how, camera] of [
-  ["copy", "a copy of the camera"],
-  ["same", "the very camera"],
+  ["scene", "a camera of its own"],
+  ["copy", "a copy of the camera of a view, ten times nearer"],
+  ["same", "the very camera of a view, ten times nearer"],
 ] as const) {
-  test(`a game that draws the scene with ${camera} of a view, ten times nearer, gets no error, and the view says the size`, async ({
+  test(`a game that draws the scene with ${camera} gets no error, and the view says the size`, async ({
     page,
   }) => {
     await start(page);
