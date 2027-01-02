@@ -203,7 +203,7 @@ function useBackdrop(
   const draw = (): void => {
     const { source } = picture;
     if (ended || source === undefined) return;
-    Object.assign(material.uniforms, pictureMaterial(service, source).uniforms);
+    Object.assign(material.uniforms, pictureMaterial(service, source).material.uniforms);
     ready = open(layer, source);
     show();
   };

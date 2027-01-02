@@ -38,13 +38,18 @@ export interface BoardLab {
   /** Where gwen put the last actor with a speed, for the last picture: between its two last steps. */
   place(): number;
   /** Points a camera at (x, 0). `null`: the game has no camera. */
-  look(x: number | null): void;
+  look(x: number | null, zoom?: number): void;
+  /**
+   * Points a camera with a perspective at (0, 0), from this distance: it sees as many units in height. `lean`, in
+   * radians: it looks up from below.
+   */
+  far(distance: number, lean?: number): void;
   /** Splits the screen in two viewports, `main` and `right`: at half its width, or at this part of it. */
   split(at?: number, down?: boolean): void;
   /** Points a camera at (0, 0) in each of these viewports. The other ones have none. */
   film(viewports: readonly string[]): void;
   /** Adds a small viewport with a camera, over the top right corner of `main`: 256 by 144. */
-  minimap(): void;
+  minimap(zoom?: number): void;
   push(scene: "menu" | "cave"): Promise<{ readonly ok: boolean }>;
   back(): Promise<{ readonly ok: boolean }>;
   stop(): Promise<void>;
@@ -63,17 +68,27 @@ export default definePlugin(() => ({
   name: "board:lab",
   setup(engine) {
     const cameras = engine.inject("cameraManager");
-    const point = (viewportId: string, x: number): void =>
+    const point = (viewportId: string, x: number, zoom = 1): void =>
       cameras.set(viewportId, {
         worldTransform: { position: { x, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } },
-        projection: { type: "orthographic", zoom: 1, near: -1000, far: 1000 },
+        projection: { type: "orthographic", zoom, near: -1000, far: 1000 },
         viewportId,
         active: true,
         priority: 0,
       });
-    lab.look = (x) => {
+    lab.look = (x, zoom) => {
       cameras.clearFrame();
-      if (x !== null) point("main", x);
+      if (x !== null) point("main", x, zoom);
+    };
+    lab.far = (z, lean = 0) => {
+      const position = { x: 0, y: -z * Math.sin(lean), z: z * Math.cos(lean) };
+      cameras.set("main", {
+        worldTransform: { position, rotation: { x: lean, y: 0, z: 0 } },
+        projection: { type: "perspective", fov: 2 * Math.atan(0.5), near: 1, far: 5000 },
+        viewportId: "main",
+        active: true,
+        priority: 0,
+      });
     };
     lab.film = (ids) => {
       cameras.clearFrame();
@@ -90,9 +105,9 @@ export default definePlugin(() => ({
           : { x: at, y: 0, width: 1 - at, height: 1 },
       );
     };
-    lab.minimap = () => {
+    lab.minimap = (zoom) => {
       engine.inject("viewportManager").set("mini", { x: 0.8, y: 0, width: 0.2, height: 0.2 });
-      point("mini", 0);
+      point("mini", 0, zoom);
     };
     if (location.search !== "?bare") lab.look(0);
     window.boardLab = lab;
