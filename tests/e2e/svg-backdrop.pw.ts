@@ -147,6 +147,27 @@ test("with a perspective, an SVG grows as its near side asks, also in a view tha
   expect(await widths(page), "without end").toEqual([640]);
 });
 
+for (const [how, camera] of [
+  ["copy", "a copy of the camera"],
+  ["same", "the very camera"],
+] as const) {
+  test(`a game that draws the scene with ${camera} of a view, ten times nearer, gets no error, and the view says the size`, async ({
+    page,
+  }) => {
+    await start(page);
+    await call(page, "redraw", how);
+    await call(page, "look", 0, 0, 2);
+    for (const [way, props] of WAYS) {
+      const id = await draw(page, props);
+      expect(await call(page, "errors"), way).toEqual([]);
+      expect(await widths(page), way).toEqual([80]);
+      expect(await wrong(page, { scale: 2 }), way).toBe(0);
+      await call(page, "remove", id);
+      await expect.poll(() => widths(page), `${way} left`).toEqual([]);
+    }
+  });
+}
+
 test("with pixelated, a map and a picture of scenery in SVG keep the pixels of the file, beside one that grows too", async ({
   page,
 }) => {
