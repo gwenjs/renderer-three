@@ -11,8 +11,11 @@ export class ViewCamera extends Camera {
   width = 0;
   height = 0;
 
-  /** `turn` is one for all the views of a renderer: `free` until an SVG grows in this picture of the game. */
-  constructor(readonly turn: { free: boolean }) {
+  /**
+   * `turn` is one for all the views of a renderer: `free` until an SVG grows in this picture of the game. A copy, which
+   * three.js makes with no argument, makes none grow.
+   */
+  constructor(readonly turn: { free: boolean } = { free: false }) {
     super();
   }
 }
