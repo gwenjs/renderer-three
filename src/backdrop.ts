@@ -34,6 +34,8 @@ import "./augment.js";
 import { drawWithoutCamera } from "./flat-views.js";
 import { pictureMaterial, told } from "./pictures.js";
 import type { ThreeRendererService } from "./types.js";
+import { VECTOR, vectorOf } from "./vectors.js";
+import { ViewCamera } from "./view-camera.js";
 
 export type {
   AssetRef,
@@ -84,10 +86,17 @@ const fragment = (
   from: string,
 ): string => `precision highp usampler2D; uniform sampler2D map; uniform usampler2D tiles;
 uniform vec2 size, tile, cells, endless; uniform float opacity, hard; varying vec2 cell; flat varying vec2 edge, first;
+#ifdef VECTOR
+${VECTOR}
+#endif
 void main() { vec2 place = mix(clamp(floor(cell), -first, cells - 1. - first), floor(cell), endless); ${from}
 vec2 inside = clamp(cell - place, 0., 1.) * tile;
-inside = mix(clamp(inside - ${SHIFT}, edge, tile - edge), min(floor(inside), tile - 1.) + .5, hard);
-gl_FragColor = texture2D(map, (from + inside) / size) * opacity; }`;
+vec2 texel = min(floor(inside), tile - 1.) + .5;
+#ifdef VECTOR
+gl_FragColor = vectorAt(cell * tile, from, tile, inside - ${SHIFT}, texel, hard) * opacity; }
+#else
+gl_FragColor = texture2D(map, (from + mix(clamp(inside - ${SHIFT}, edge, tile - edge), texel, hard)) / size) * opacity; }
+#endif`;
 
 /** What a texel says when the map has no tile there. */
 const NONE = 65535;
@@ -120,6 +129,19 @@ const uniformsOf = (pixelated = false) => ({
   hard: { value: pixelated ? 1 : 0 },
   tiles: new Uniform<DataTexture | null>(null),
 });
+
+/** Further than any camera sees. */
+const FAR = 1e7;
+/** Where one axis of `own` starts and ends in the world, for a camera at `eye`. */
+function spanOf(
+  { at, rest, tile, cells, endless }: Layer["own"],
+  axis: "x" | "y",
+  eye: number,
+): [start: number, end: number] {
+  if (endless.value[axis] === 1) return [eye - FAR, eye + FAR];
+  const start = at.value[axis] + eye * rest.value[axis];
+  return [start, start + cells.value[axis] * tile.value[axis]];
+}
 
 /** The renderers that draw with no camera too. When the looks ask for it as well, nothing changes. */
 const flat = /* @__PURE__ */ new WeakSet<ThreeRendererService>();
@@ -168,8 +190,10 @@ function useBackdrop(
     present = shown;
     show();
   });
+  let held: ReturnType<typeof vectorOf>;
   onCleanup(() => {
     ended = true;
+    held?.release();
     side.removeFromParent();
     geometry.dispose();
     material.dispose();
@@ -203,7 +227,25 @@ function useBackdrop(
   const draw = (): void => {
     const { source } = picture;
     if (ended || source === undefined) return;
-    Object.assign(material.uniforms, pictureMaterial(service, source).material.uniforms);
+    const vector = vectorOf(service, source);
+    Object.assign(
+      material.uniforms,
+      (vector ?? pictureMaterial(service, source)).material.uniforms,
+    );
+    if (vector !== undefined) {
+      material.defines["VECTOR"] = 1;
+      // The game can have asked for the program before.
+      material.needsUpdate = true;
+    }
+    if (look.pixelated !== true && vector !== undefined) {
+      held = vector;
+      held.hold();
+      mesh.onBeforeRender = (_renderer, _scene, camera) => {
+        if (!(camera instanceof ViewCamera)) return;
+        const { elements: m } = camera.matrixWorld;
+        vector.seeBox(spanOf(own, "x", m[12]), spanOf(own, "y", m[13]), camera);
+      };
+    }
     ready = open(layer, source);
     show();
   };
@@ -242,8 +284,9 @@ export const useTiles: BackdropEntry["useTiles"] = (look) => {
     const fault = getTileGridFault(grid, picture);
     if (fault !== undefined) tell(fault.code, fault.message, fault);
     // The first drawing knows what the graphics card can hold.
+    const { onBeforeRender } = mesh;
     mesh.onBeforeRender = ({ capabilities: { maxTextureSize } }) => {
-      mesh.onBeforeRender = () => {};
+      mesh.onBeforeRender = onBeforeRender;
       const long = Math.max(columns, rows) > maxTextureSize;
       const side = long ? Math.ceil(Math.sqrt(count)) : columns;
       if (side > maxTextureSize) {
@@ -257,7 +300,7 @@ export const useTiles: BackdropEntry["useTiles"] = (look) => {
         return;
       }
       // three.js looks for the program of this first drawing after this call.
-      if (long) Object.assign(mesh.material, { defines: { LONG: 1 } });
+      if (long) mesh.material.defines["LONG"] = 1;
       const across = Math.floor(picture.width / size);
       const pieces = new Uint16Array(2 * side * Math.ceil(count / side));
       for (let i = 0; i < count; i += 1) {
