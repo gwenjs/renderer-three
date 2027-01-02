@@ -43,7 +43,7 @@ test("1,000 moving boxes, or pictures of one file, cost at most 1.7 times one me
   const middle = (share: (costs: Record<Way, number>) => number): number =>
     median(rounds.map(share));
   // The limits were 0.6, 2 and 0.1 when each way had a page of its own. This measure finds the way from `one` to
-  // `each` up to 13 % longer, and `one` up to 17 % dearer: the limits are lower in proportion, to let nothing more through.
+  // `each` up to 13 % longer, and `one` up to 17 % dearer: the limits are lower in proportion, to pay for it.
   // The two others start from `one`: too slow, it would hide the price of the looks. In CI it was at most 0.44.
   expect(
     middle(({ one, each }) => one / each),
