@@ -231,6 +231,21 @@ describe("repository shape", () => {
     expect(readText("docs/.vitepress/config.ts")).toContain('base: "/renderer-three/"');
   });
 
+  it("the suite that reads a clock plays last in its job, so its fault hides no other suite", () => {
+    const [, suites = ""] = readText(".github/workflows/ci.yml").split("suites=(\n");
+    const lines = suites.slice(0, suites.indexOf(")\n")).split("\n");
+    expect(
+      lines.map((line) => line.trim()).filter((line) => !/^--publish \S+$/.test(line)),
+    ).toEqual([
+      '--cmd "pnpm add -D @gwenjs/camera2d@* @gwenjs/renderer-html@*"',
+      '--cmd "pnpm run test:family"',
+      '--cmd "pnpm add -D @gwenjs/cli"',
+      '--cmd "pnpm run test:drawing"',
+      '--cmd "pnpm run bench"',
+      "",
+    ]);
+  });
+
   // gwen() reads the Vite plugins of the modules before Vite gives its root: without this one, it
   // looks for them in the current folder and the game loses them.
   it("a script that builds a fixture gives gwen() the folder of the fixture", () => {

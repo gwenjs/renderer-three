@@ -81,11 +81,11 @@ jobs:
               --publish https://github.com/gwenjs/cli
               --publish https://github.com/gwenjs/camera2D
               --publish https://github.com/gwenjs/renderer-html
-              --cmd "pnpm run bench"
               --cmd "pnpm add -D @gwenjs/camera2d@* @gwenjs/renderer-html@*"
               --cmd "pnpm run test:family"
               --cmd "pnpm add -D @gwenjs/cli"
               --cmd "pnpm run test:drawing"
+              --cmd "pnpm run bench"
             )
           else
             suites=(--cmd "pnpm run test:e2e --project=${{ matrix.id }}")
