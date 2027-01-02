@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { GwenRendererThreeError, RendererThreeErrorCodes } from "../src/errors.js";
 import type { RendererThreeErrorCode } from "../src/errors.js";
 import { ThreeRendererPlugin } from "../src/plugin.js";
+import type { ThreeRendererOptions } from "../src/types.js";
 import { useThree } from "../src/use-three.js";
 import { installMover, spawnMover } from "./support/actors.js";
 import { closeSessions, openSession } from "./support/host.js";
@@ -97,6 +98,19 @@ describe("errors", () => {
     check("toString", "mounted, a name that each object has");
     await engine.stop();
     check("nope", "after the stop");
+  });
+
+  it.each<[string, ThreeRendererOptions]>([
+    ["world", {}],
+    ["ground", { layer: "ground" }],
+    ["scene", { layers: { scene: { order: 0, coordinate: "world" } } }],
+  ])("the hint of an unknown layer names the layer that exists: %s", async (own, options) => {
+    const session = await openSession();
+    const { engine } = session.handle;
+    await engine.use(session.plugin(options));
+    const read = () => engine.inject("renderer:three").getLayerElement("nope");
+    const hint = `"renderer:three" has one layer: "${own}". Use that name.`;
+    expect(read).toThrowError(expect.objectContaining({ hint: __GWEN_DEV__ ? hint : undefined }));
   });
 
   it("useThree outside an actor throws CORE:OUTSIDE_ACTOR_CONTEXT naming useThree", async () => {
